@@ -5,6 +5,7 @@ import dev.tril.modules.Module;
 import dev.tril.modules.Modules;
 import dev.tril.render.Canvas;
 import dev.tril.render.Spring;
+import java.util.Locale;
 
 final class ClickGui {
     private static final float W = 156, ROW = 24;
@@ -12,11 +13,23 @@ final class ClickGui {
     private static final boolean[] collapsed = new boolean[3];
     private static final String[] ICONS = {"eye", "tool", "layout"};
     private static final TextField search = new TextField(24, null);
-    private static Module dragged;
+    private static Module draggedMod;
+    private static Module.Setting draggedSet;
 
     static void close() {
         appear.value = appear.target = 0;
-        dragged = null;
+        draggedMod = null;
+        draggedSet = null;
+    }
+
+    private static float settingHeight(Module.Setting s) {
+        return s.type == Module.SettingType.SLIDER ? 28f : 22f;
+    }
+
+    private static float totalSettingsHeight(Module m) {
+        float h = 0;
+        for (Module.Setting s : m.settings) h += settingHeight(s);
+        return h > 0 ? h + 4 : 0;
     }
 
     static void draw(Canvas c, float dt) {
@@ -27,14 +40,17 @@ final class ClickGui {
         float x = (c.width - 3 * (W + 12) + 12) / 2;
         float top = 48 + (1 - a) * 24;
         Module hovered = null;
-        if (!Input.left) dragged = null;
+        if (!Input.left) {
+            draggedMod = null;
+            draggedSet = null;
+        }
         String query = search.text.toString().toLowerCase();
 
         for (int i = 0; i < Modules.CATEGORIES.size(); i++, x += W + 12) {
             String category = Modules.CATEGORIES.get(i);
             var shown = Modules.ALL.stream().filter(m -> m.category.equals(category) && m.name.toLowerCase().contains(query)).toList();
             float height = 38;
-            if (!collapsed[i]) for (Module m : shown) height += ROW + m.open.value * 30;
+            if (!collapsed[i]) for (Module m : shown) height += ROW + m.open.value * totalSettingsHeight(m);
             c.panel(x, top, W, height + 6);
             c.icon(ICONS[i], x + 12, top + 12, 14, Config.to());
             c.text(category, x + 34, top + 19, 13, true, Canvas.TEXT);
@@ -55,7 +71,7 @@ final class ClickGui {
                         m.enabled = !m.enabled;
                         Hud.notify(m.name + (m.enabled ? Text.t(" включён", " enabled") : Text.t(" выключен", " disabled")));
                     }
-                    if (Input.rightClick && m.settingRu != null) m.expanded = !m.expanded;
+                    if (Input.rightClick && !m.settings.isEmpty()) m.expanded = !m.expanded;
                 }
                 m.glow.target = m.enabled ? 1 : 0;
                 m.open.target = m.expanded ? 1 : 0;
@@ -65,19 +81,74 @@ final class ClickGui {
                 c.gradient(x + 6, y, W - 12, ROW - 2, 7, Config.from(), Config.to());
                 c.alpha(a);
                 c.text(m.name, x + 15, y + 11.5f, 11.5f, false, m.enabled ? 0xFFFFFFFF : Canvas.MUTED);
+                if (!m.settings.isEmpty()) {
+                    c.text(m.expanded ? "-" : "+", x + W - 18, y + 11.5f, 11f, true, m.enabled ? 0xFFFFFFFF : Canvas.MUTED);
+                }
                 y += ROW;
-                if (m.settingRu != null && open > 0.01f) {
+
+                float fullH = totalSettingsHeight(m);
+                if (fullH > 0 && open > 0.01f) {
                     c.alpha(a * open);
+                    float sy = y + 2;
                     float sx = x + 14, sw = W - 28;
-                    if (Input.leftClick && m.expanded && Input.over(sx, y + 10, sw, 16)) dragged = m;
-                    if (dragged == m) m.value = Math.round(m.min + Math.clamp((Input.x - sx) / sw, 0, 1) * (m.max - m.min));
-                    float t = Math.clamp((m.value - m.min) / (m.max - m.min), 0, 1);
-                    c.text(Text.t(m.settingRu, m.settingEn) + ": " + (int) m.value, sx, y + 7, 10, false, Canvas.TEXT);
-                    c.rect(sx, y + 17, sw, 4, 2, Canvas.OUTLINE);
-                    c.gradient(sx, y + 17, Math.max(4, sw * t), 4, 2, Config.from(), Config.to());
+                    for (Module.Setting s : m.settings) {
+                        float sh = settingHeight(s);
+                        if (sy - y > fullH * open) break;
+                        String label = Text.t(s.ru, s.en);
+
+                        if (s.type == Module.SettingType.SLIDER) {
+                            if (Input.leftClick && m.expanded && Input.over(sx, sy + 9, sw, 16)) {
+                                draggedMod = m;
+                                draggedSet = s;
+                            }
+                            if (draggedMod == m && draggedSet == s) {
+                                float raw = s.min + Math.clamp((Input.x - sx) / sw, 0, 1) * (s.max - s.min);
+                                m.setValue(s, raw);
+                            }
+                            float t = Math.clamp((s.value - s.min) / (s.max - s.min), 0, 1);
+                            String valStr = s.step < 1f ? String.format(Locale.US, "%.2f", s.value) : Integer.toString(Math.round(s.value));
+                            c.text(label + ": " + valStr, sx, sy + 7, 10, false, Canvas.TEXT);
+                            c.rect(sx, sy + 17, sw, 4, 2, Canvas.OUTLINE);
+                            c.gradient(sx, sy + 17, Math.max(4, sw * t), 4, 2, Config.from(), Config.to());
+                        } else if (s.type == Module.SettingType.BOOLEAN) {
+                            boolean on = s.value >= 0.5f;
+                            if (Input.leftClick && m.expanded && Input.over(sx - 2, sy, sw + 4, sh)) {
+                                m.setValue(s, on ? 0f : 1f);
+                                on = !on;
+                            }
+                            c.text(label, sx, sy + 10, 10, false, on ? Canvas.TEXT : Canvas.MUTED);
+                            float bx = sx + sw - 12, by = sy + 4;
+                            c.rect(bx, by, 12, 12, 4, Canvas.OUTLINE);
+                            if (on) c.gradient(bx + 2, by + 2, 8, 8, 3, Config.from(), Config.to());
+                        } else if (s.type == Module.SettingType.MODE) {
+                            int idx = Math.clamp(Math.round(s.value), 0, s.modesRu.length - 1);
+                            if (Input.leftClick && m.expanded && Input.over(sx - 2, sy, sw + 4, sh)) {
+                                int next = (idx + 1) % s.modesRu.length;
+                                m.setValue(s, next);
+                                idx = next;
+                            }
+                            String modeName = Text.t(s.modesRu[idx], s.modesEn[idx]);
+                            c.text(label, sx, sy + 10, 10, false, Canvas.MUTED);
+                            float mw = c.textWidth(modeName, 10, true);
+                            c.text(modeName, sx + sw - mw, sy + 10, 10, true, Config.to());
+                        } else if (s.type == Module.SettingType.COLOR) {
+                            int idx = Math.round(s.value);
+                            if (Input.leftClick && m.expanded && Input.over(sx - 2, sy, sw + 4, sh)) {
+                                int next = (idx + 1) % (Module.PALETTE.length + 1);
+                                m.setValue(s, next);
+                                idx = next;
+                            }
+                            String cName = idx == 0 ? Text.t("Тема", "Theme") : ("#" + idx);
+                            c.text(label + ": " + cName, sx, sy + 10, 10, false, Canvas.TEXT);
+                            float px = sx + sw - 14, py = sy + 4;
+                            if (idx == 0) c.gradient(px, py, 14, 12, 4, Config.from(), Config.to());
+                            else c.rect(px, py, 14, 12, 4, Module.PALETTE[idx - 1]);
+                        }
+                        sy += sh;
+                    }
                     c.alpha(a);
                 }
-                y += open * 30;
+                y += open * fullH;
             }
         }
         bottom(c, hovered);

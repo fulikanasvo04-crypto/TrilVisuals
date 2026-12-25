@@ -21,7 +21,6 @@ import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.Set;
 
-/** Per-tick game logic and the state the renderers read. */
 public final class Game {
     public record Wave(Vec3 at, long born) {}
 
@@ -53,7 +52,6 @@ public final class Game {
         lastHit = System.currentTimeMillis();
     }
 
-    /** Entity under the crosshair, or the one hit within the last three seconds. */
     public static LivingEntity target(Minecraft mc) {
         if (mc.hitResult instanceof EntityHitResult hit && hit.getEntity() instanceof LivingEntity living && !living.isInvisible()) return living;
         boolean recent = attacked != null && attacked.isAlive() && attacked.level() == mc.level && System.currentTimeMillis() - lastHit < 3000;
@@ -68,7 +66,6 @@ public final class Game {
         return total;
     }
 
-    /** Called from the camera mixin: applies smooth zoom and remembers the field of view. */
     public static float applyFov(float base) {
         Minecraft mc = Minecraft.getInstance();
         long now = System.nanoTime();
@@ -95,12 +92,17 @@ public final class Game {
             trail.clear();
             waves.clear();
             attacked = null;
+            AutoSwap.reset();
             return;
         }
         if (shift && mc.gui.screen() == null) mc.gui.setScreen(new ClickScreen());
         boolean free = mc.gui.screen() == null;
 
-        if (Modules.SPRINT.enabled && free && mc.options.keyUp.isDown()) mc.options.keySprint.setDown(true);
+        AutoSwap.tick(mc);
+
+        if (Modules.SPRINT.enabled && free && !AutoSwap.isBusy() && mc.options.keyUp.isDown()) {
+            mc.options.keySprint.setDown(true);
+        }
 
         if (onGround && !mc.player.onGround() && mc.player.getDeltaMovement().y > 0)
             waves.add(new Wave(new Vec3(mc.player.xo, mc.player.yo + 0.02, mc.player.zo), System.currentTimeMillis()));
@@ -120,6 +122,10 @@ public final class Game {
                 }
         }
 
+        if (pressed(GLFW.GLFW_KEY_G, down(mc, GLFW.GLFW_KEY_G)) && free && Modules.AUTO_SWAP.enabled && !AutoSwap.isBusy()) {
+            AutoSwap.trigger(mc);
+        }
+
         boolean middle = GLFW.glfwGetMouseButton(mc.getWindow().handle(), GLFW.GLFW_MOUSE_BUTTON_MIDDLE) == GLFW.GLFW_PRESS;
         if (pressed(-2, middle) && free && Modules.FRIENDS.enabled && target(mc) instanceof Player friend) {
             String name = friend.getName().getString();
@@ -131,7 +137,6 @@ public final class Game {
 
         if (attacked != null && attacked.isDeadOrDying()) {
             long now = System.currentTimeMillis();
-            // at most one message per 5 s, only for players hit moments ago
             if (Modules.KILL_MESSAGE.enabled && attacked instanceof Player && now - lastHit < 3000 && now - lastKillMessage > 5000) {
                 mc.player.connection.sendChat("gg");
                 lastKillMessage = now;

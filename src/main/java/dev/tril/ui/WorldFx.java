@@ -57,13 +57,31 @@ final class WorldFx {
         if (Modules.TARGET_ESP.enabled && target != null && mc.player.hasLineOfSight(target)) {
             Vec3 base = target.getPosition(partial);
             double h = target.getBbHeight(), radius = target.getBbWidth() * 0.9;
-            circle(c, base.add(0, h * (0.5 + 0.45 * Math.sin(time * 2.5)), 0), radius, 2.5f, Config.to());
-            for (int soul = 0; soul < 3; soul++)
-                for (int t = 0; t < 10; t++) {
-                    double angle = time * 3 + soul * Math.PI * 2 / 3 - t * 0.13;
-                    float[] s = project(base.add(Math.cos(angle) * radius, h * 0.5 + Math.sin(angle * 1.5 + soul) * h * 0.3, Math.sin(angle) * radius));
-                    if (s != null) c.glow(s[0], s[1], Math.clamp(focal * 0.09f / s[2], 2, 22) * (1 - t / 12f), fade(Config.from(), 1 - t / 10f));
+            int mode = Modules.TARGET_ESP.getInt("mode", 2);
+            float speed = Modules.TARGET_ESP.getFloat("speed", 1.8f);
+            float scale = Modules.TARGET_ESP.getFloat("size", 100f) / 100f;
+            int colA = Modules.TARGET_ESP.getColor("color", Config.from());
+            int colB = Modules.TARGET_ESP.getColor("color", Config.to());
+
+            if (mode == 0) {
+                // Режим 0: Кольцо
+                circle(c, base.add(0, h * (0.5 + 0.45 * Math.sin(time * speed * 1.4)), 0), radius * scale, 2.5f, colB);
+            } else if (mode == 1) {
+                // Режим 1: Души
+                for (int soul = 0; soul < 3; soul++)
+                    for (int t = 0; t < 10; t++) {
+                        double angle = time * speed * 1.6 + soul * Math.PI * 2 / 3 - t * 0.13;
+                        float[] s = project(base.add(Math.cos(angle) * radius * scale, h * 0.5 + Math.sin(angle * 1.5 + soul) * h * 0.3, Math.sin(angle) * radius * scale));
+                        if (s != null) c.glow(s[0], s[1], Math.clamp(focal * 0.09f / s[2], 2, 22) * scale * (1 - t / 12f), fade(colA, 1 - t / 10f));
+                    }
+            } else {
+                // Режим 2: Ромб (4 L-образные скобки со скругленными углами, свечением и вращением)
+                float[] center = project(base.add(0, h * 0.52, 0));
+                if (center != null) {
+                    float size = Math.clamp(focal * 0.58f / center[2], 18f, 95f) * scale;
+                    diamond(c, center[0], center[1], size, time * speed, colA, colB);
                 }
+            }
         }
         float since = (System.currentTimeMillis() - Game.lastHit) / 300f;
         if (Modules.HIT_MARKER.enabled && since < 1) {
@@ -79,6 +97,34 @@ final class WorldFx {
             c.line(1.6f, Config.to(), cx + 3, cy, cx + n + 3, cy);
             c.line(1.6f, Config.to(), cx, cy - n - 3, cx, cy - 3);
             c.line(1.6f, Config.to(), cx, cy + 3, cx, cy + n + 3);
+        }
+    }
+
+    private static void diamond(Canvas c, float x, float y, float size, double angle, int colorA, int colorB) {
+        float arm = size * 0.42f;
+        for (int i = 0; i < 4; i++) {
+            int color = (i % 2 == 0) ? colorA : colorB;
+            double a = angle + i * (Math.PI / 2.0);
+            float vx = x + (float) Math.cos(a) * size;
+            float vy = y + (float) Math.sin(a) * size;
+
+            double a1 = a + Math.PI * 0.75;
+            double a2 = a - Math.PI * 0.75;
+            float p1x = vx + (float) Math.cos(a1) * arm;
+            float p1y = vy + (float) Math.sin(a1) * arm;
+            float p2x = vx + (float) Math.cos(a2) * arm;
+            float p2y = vy + (float) Math.sin(a2) * arm;
+
+            // Внешнее мягкое неоновое свечение (Glow)
+            c.glow(vx, vy, size * 0.42f, fade(color, 0.22f));
+            c.line(8.0f, fade(color, 0.12f), p1x, p1y, vx, vy);
+            c.line(8.0f, fade(color, 0.12f), vx, vy, p2x, p2y);
+            c.line(4.5f, fade(color, 0.26f), p1x, p1y, vx, vy);
+            c.line(4.5f, fade(color, 0.26f), vx, vy, p2x, p2y);
+
+            // Чёткая яркая L-образная скобка поверх свечения
+            c.line(2.2f, color, p1x, p1y, vx, vy);
+            c.line(2.2f, color, vx, vy, p2x, p2y);
         }
     }
 
