@@ -7,8 +7,7 @@
     "MinecraftAccessor",
     "ViewModelMixin",
     "ItemScrollerMixin",
-    "OptimizationMixin",
-    "ParticleMixin"
+    "OptimizationMixin"
   ],
   "injectors": {
     "defaultRequire": 1
