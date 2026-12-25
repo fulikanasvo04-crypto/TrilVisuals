@@ -1,2 +1,13 @@
-{ "required": true, "package": "dev.tril.mixin", "compatibilityLevel": "JAVA_25",
-  "client": ["PresentMixin", "CameraMixin", "MinecraftAccessor"], "injectors": { "defaultRequire": 1 } }
+{
+  "required": true,
+  "package": "dev.tril.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "PresentMixin",
+    "CameraMixin",
+    "MinecraftAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

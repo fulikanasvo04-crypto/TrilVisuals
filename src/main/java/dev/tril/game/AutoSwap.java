@@ -7,7 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.lwjgl.glfw.GLFW;
@@ -19,9 +19,7 @@ public final class AutoSwap {
     private static int ticksLeft = 0;
     private static Runnable finishTask = null;
 
-    public static boolean isBusy() {
-        return ticksLeft > 0;
-    }
+    public static boolean isBusy() { return ticksLeft > 0; }
 
     public static void reset() {
         ticksLeft = 0;
@@ -90,9 +88,7 @@ public final class AutoSwap {
         }
 
         if (foundSlot == -1) {
-            if (Modules.AUTO_SWAP.getBool("notify", true)) {
-                Hud.notify(Text.t("Не найдено: ", "Not found: ") + label(targetType));
-            }
+            if (Modules.AUTO_SWAP.getBool("notify", true)) Hud.notify(Text.t("Не найдено: ", "Not found: ") + label(targetType));
             return;
         }
 
@@ -104,11 +100,7 @@ public final class AutoSwap {
         if (foundSlot < 9) {
             int prevSlot = inv.getSelectedSlot();
             inv.setSelectedSlot(foundSlot);
-            mc.player.connection.send(new ServerboundPlayerActionPacket(
-                    ServerboundPlayerActionPacket.Action.SWAP_ITEM_WITH_OFFHAND,
-                    BlockPos.ZERO,
-                    Direction.DOWN
-            ));
+            mc.player.connection.send(new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.Action.SWAP_ITEM_WITH_OFFHAND, BlockPos.ZERO, Direction.DOWN));
             ticksLeft = delayTicks;
             finishTask = () -> {
                 if (mc.player != null) mc.player.getInventory().setSelectedSlot(prevSlot);
@@ -134,7 +126,7 @@ public final class AutoSwap {
             ticksLeft = delayTicks;
             finishTask = () -> {
                 if (mc.player != null && mc.gameMode != null) {
-                    mc.gameMode.handleInventoryMouseClick(mc.player.inventoryMenu.containerId, slotToSwap, 40, ClickType.SWAP, mc.player);
+                    mc.gameMode.handleInventoryMouseClick(mc.player.inventoryMenu.containerId, slotToSwap, 40, ContainerInput.SWAP, mc.player);
                     if (Modules.AUTO_SWAP.getBool("notify", true)) Hud.notify("Swap -> " + foundName);
                 }
                 if (stopMove) {

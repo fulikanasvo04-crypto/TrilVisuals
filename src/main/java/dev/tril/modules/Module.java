@@ -1,76 +1,104 @@
 package dev.tril.modules;
 
+import dev.tril.render.Spring;
 import java.util.ArrayList;
 import java.util.List;
 
-public final class Modules {
-    public static final List<String> CATEGORIES = List.of("Visuals", "Utils", "Hud");
-    public static final List<Module> ALL = new ArrayList<>();
+public final class Module {
+    public enum SettingType { SLIDER, BOOLEAN, MODE, COLOR }
 
-    public static final Module LUME = add("Visuals", "Lume", false, "Светящиеся частицы вокруг вас", "Glowing motes around you").slider("Количество", "Amount", 24, 8, 60);
+    public static final int[] PALETTE = {
+            0xFF00E5FF, 0xFFF97316, 0xFFA855F7, 0xFFEC4899, 0xFF10B981, 0xFFEF4444, 0xFFFFFFFF
+    };
 
-    public static final Module TARGET_ESP = add("Visuals", "TargetESP", true, "Маркер и эффекты вокруг видимой цели", "Marker and effects around visible target")
-            .mode("mode", "Режим", "Mode", 2, new String[]{"Кольцо", "Души", "Ромб"}, new String[]{"Ring", "Souls", "Diamond"})
-            .slider("speed", "Скорость", "Speed", 1.8f, 0.2f, 5.0f, 0.2f)
-            .slider("size", "Размер %", "Size %", 100f, 40f, 200f, 5f)
-            .color("color", "Цвет", "Color");
+    public static final class Setting {
+        public final String id, ru, en;
+        public final SettingType type;
+        public float value, min, max, step;
+        public final String[] modesRu, modesEn;
 
-    public static final Module VIEW_MODEL = add("Visuals", "ViewModel", false, "Положение и размер рук от первого лица", "First-person hands position and scale")
-            .slider("rx", "Правая X", "Right X", 0f, -1.5f, 1.5f, 0.05f)
-            .slider("ry", "Правая Y", "Right Y", 0f, -1.5f, 1.5f, 0.05f)
-            .slider("rz", "Правая Z", "Right Z", 0f, -1.5f, 1.5f, 0.05f)
-            .slider("lx", "Левая X", "Left X", 0f, -1.5f, 1.5f, 0.05f)
-            .slider("ly", "Левая Y", "Left Y", 0f, -1.5f, 1.5f, 0.05f)
-            .slider("lz", "Левая Z", "Left Z", 0f, -1.5f, 1.5f, 0.05f)
-            .slider("scale", "Размер %", "Scale %", 100f, 30f, 160f, 5f);
-
-    public static final Module ITEM_SCROLLER = add("Visuals", "ItemScroller", true, "Быстрый перенос предметов Shift + колёсико/ЛКМ", "Fast item moving with Shift + wheel/LMB")
-            .slider("delay", "Задержка", "Delay", 60f, 20f, 200f, 10f)
-            .bool("wheel", "Колёсико", "Mouse wheel", true);
-
-    public static final Module JUMP_CIRCLE = add("Visuals", "JumpCircle", true, "Волна в точке прыжка", "Wave where you jump");
-    public static final Module TRAIL = add("Visuals", "Trail", false, "След за вами", "Trail behind you").slider("Длина", "Length", 20, 8, 40);
-    public static final Module HIT_MARKER = add("Visuals", "HitMarker", true, "Крестик при ударе", "Cross on hit");
-    public static final Module CROSSHAIR = add("Visuals", "Crosshair", false, "Свой прицел вместо ванильного", "Custom crosshair").slider("Размер", "Size", 5, 2, 12);
-    public static final Module LOW_HP = add("Visuals", "LowHP", true, "Красная виньетка при малом здоровье", "Red vignette on low health").slider("HP", "HP", 8, 2, 16);
-    public static final Module ZOOM = add("Visuals", "Zoom", true, "Плавное приближение на C", "Smooth zoom on C").slider("Кратность", "Factor", 4, 2, 8);
-
-    public static final Module OPTIMIZATION = add("Utils", "Optimization", false, "Повышает FPS за счёт отключения эффектов", "Boosts FPS by disabling extra effects")
-            .bool("particles", "Без частиц", "No particles", true)
-            .bool("fire", "Без огня", "No fire overlay", true)
-            .bool("weather", "Без погоды", "No weather", false)
-            .slider("items", "Дальность дропа", "Drop dist", 32f, 8f, 64f, 4f);
-
-    public static final Module AUTO_SWAP = add("Utils", "AutoSwap", false, "Легитный свап сферы, талисмана и тотема на G", "Legit swap of orb, talisman and totem on G")
-            .mode("item1", "Предмет 1", "Item 1", 0, new String[]{"Сфера", "Талисман", "Тотем", "Яблоко"}, new String[]{"Orb", "Talisman", "Totem", "GApple"})
-            .mode("item2", "Предмет 2", "Item 2", 2, new String[]{"Сфера", "Талисман", "Тотем", "Яблоко"}, new String[]{"Orb", "Talisman", "Totem", "GApple"})
-            .slider("delay", "Задержка", "Delay", 75f, 40f, 200f, 5f)
-            .bool("stop", "Остановка", "Stop move", true)
-            .bool("hotbar", "Только хотбар", "Hotbar only", false)
-            .bool("notify", "Уведомления", "Notify", true);
-
-    public static final Module SPRINT = add("Utils", "AutoSprint", false, "Автобег при движении вперёд", "Sprints while moving forward");
-    public static final Module KILL_MESSAGE = add("Utils", "KillMessage", false, "«gg» в чат после победы над игроком", "Sends gg after you defeat a player");
-    public static final Module FRIENDS = add("Utils", "Friends", true, "Колёсико по игроку добавляет в друзья", "Middle click a player to add a friend");
-
-    public static final Module WATERMARK = hud("WaterMark", "Ник, FPS, пинг и время", "Name, FPS, ping and time");
-    public static final Module TARGET_HUD = hud("TargetHUD", "Информация о цели", "Target information");
-    public static final Module BINDS = hud("HelperBinds", "Z, X, V выбирают трапку, перл, фейерверк в хотбаре", "Z, X, V select trap, pearl, rocket in hotbar");
-    public static final Module POTIONS = hud("Potions", "Активные эффекты", "Active effects");
-    public static final Module NEARBY = hud("NearBy", "Видимые игроки рядом", "Visible players nearby");
-    public static final Module COOLDOWNS = hud("Cooldowns", "Перезарядка предметов", "Item cooldowns");
-    public static final Module KEYCAPS = hud("KeyCaps", "Клавиши WASD и CPS мыши", "WASD keys and mouse CPS");
-    public static final Module ARMOR = hud("ArmorHUD", "Прочность брони и предметов", "Armor and item durability");
-    public static final Module INFO = hud("Info", "Координаты, сторона света, скорость", "Coordinates, facing, speed");
-    public static final Module NOTIFY = hud("Notifications", "Уведомления клиента", "Client notifications");
-
-    private static Module add(String category, String name, boolean on, String ru, String en) {
-        Module m = new Module(category, name, on, ru, en);
-        ALL.add(m);
-        return m;
+        Setting(String id, String ru, String en, SettingType type, float value, float min, float max, float step, String[] modesRu, String[] modesEn) {
+            this.id = id;
+            this.ru = ru;
+            this.en = en;
+            this.type = type;
+            this.value = value;
+            this.min = min;
+            this.max = max;
+            this.step = step;
+            this.modesRu = modesRu;
+            this.modesEn = modesEn;
+        }
     }
 
-    private static Module hud(String name, String ru, String en) {
-        return add("Hud", name, true, ru, en).slider("Размер %", "Size %", 100, 70, 150);
+    public final String name, category, ru, en;
+    public final Spring glow = new Spring(0), open = new Spring(0);
+    public final List<Setting> settings = new ArrayList<>();
+    public boolean enabled, expanded;
+    public String settingRu, settingEn;
+    public float value, min, max;
+
+    Module(String category, String name, boolean enabled, String ru, String en) {
+        this.category = category;
+        this.name = name;
+        this.enabled = enabled;
+        this.ru = ru;
+        this.en = en;
+    }
+
+    Module slider(String ruLabel, String enLabel, float value, float min, float max) {
+        settingRu = ruLabel;
+        settingEn = enLabel;
+        this.value = value;
+        this.min = min;
+        this.max = max;
+        settings.add(new Setting("main", ruLabel, enLabel, SettingType.SLIDER, value, min, max, 1f, null, null));
+        return this;
+    }
+
+    Module slider(String id, String ruLabel, String enLabel, float value, float min, float max, float step) {
+        settings.add(new Setting(id, ruLabel, enLabel, SettingType.SLIDER, value, min, max, step, null, null));
+        return this;
+    }
+
+    Module bool(String id, String ruLabel, String enLabel, boolean def) {
+        settings.add(new Setting(id, ruLabel, enLabel, SettingType.BOOLEAN, def ? 1f : 0f, 0f, 1f, 1f, null, null));
+        return this;
+    }
+
+    Module mode(String id, String ruLabel, String enLabel, int defIndex, String[] ruModes, String[] enModes) {
+        settings.add(new Setting(id, ruLabel, enLabel, SettingType.MODE, defIndex, 0f, ruModes.length - 1, 1f, ruModes, enModes));
+        return this;
+    }
+
+    Module color(String id, String ruLabel, String enLabel) {
+        settings.add(new Setting(id, ruLabel, enLabel, SettingType.COLOR, 1f, 0f, PALETTE.length, 1f, null, null));
+        return this;
+    }
+
+    public void setValue(Setting s, float v) {
+        s.value = Math.clamp(v, s.min, s.max);
+        if (s.type == SettingType.SLIDER && s.step > 0) s.value = Math.round(s.value / s.step) * s.step;
+        else if (s.type != SettingType.SLIDER) s.value = Math.round(s.value);
+        if (settings.size() == 1 && "main".equals(s.id)) this.value = s.value;
+    }
+
+    public float getFloat(String id, float def) {
+        for (Setting s : settings) if (s.id.equals(id)) return s.value;
+        return def;
+    }
+
+    public int getInt(String id, int def) {
+        return Math.round(getFloat(id, def));
+    }
+
+    public boolean getBool(String id, boolean def) {
+        return getFloat(id, def ? 1f : 0f) >= 0.5f;
+    }
+
+    public int getColor(String id, int fallback) {
+        int idx = getInt(id, 0);
+        if (idx <= 0 || idx > PALETTE.length) return fallback;
+        return PALETTE[idx - 1];
     }
 }
