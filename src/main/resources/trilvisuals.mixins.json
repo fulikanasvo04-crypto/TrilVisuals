@@ -4,8 +4,11 @@
   "compatibilityLevel": "JAVA_25",
   "client": [
     "PresentMixin",
-    "CameraMixin",
-    "MinecraftAccessor"
+    "MinecraftAccessor",
+    "ViewModelMixin",
+    "ItemScrollerMixin",
+    "OptimizationMixin",
+    "ParticleMixin"
   ],
   "injectors": {
     "defaultRequire": 1
