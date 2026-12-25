@@ -1,0 +1,276 @@
+package dev.tril.render;
+
+import org.lwjgl.nanovg.NVGColor;
+import org.lwjgl.nanovg.NVGPaint;
+import org.lwjgl.system.MemoryStack;
+import org.lwjgl.system.MemoryUtil;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.FloatBuffer;
+
+import static org.lwjgl.nanovg.NanoVG.*;
+import static org.lwjgl.nanovg.NanoVGGL3.*;
+import static org.lwjgl.opengl.GL33C.*;
+
+/** The only drawing surface of the mod. Colours are ARGB, coordinates are scaled UI units. */
+public final class Canvas {
+    public static final int TEXT = 0xFFF5F6F8, MUTED = 0xFF8B8F9C, GRAPHITE = 0xD914151A, OUTLINE = 0xFF2A2D37;
+    public float width, height;
+    private final long vg = nvgCreate(NVG_ANTIALIAS);
+    private final Blur blur = new Blur();
+    private int blurImage;
+
+    /** Creates the context without leaking GL state changes into the game. */
+    public static Canvas create() {
+        try (GlState ignored = new GlState()) {
+            return new Canvas();
+        }
+    }
+
+    private Canvas() {
+        if (vg == 0) throw new IllegalStateException("NanoVG init failed");
+        font("medium", "Montserrat-Medium.ttf");
+        font("bold", "Montserrat-Bold.ttf");
+    }
+
+    private void font(String name, String file) {
+        try (InputStream in = Canvas.class.getResourceAsStream("/assets/trilvisuals/fonts/" + file)) {
+            if (in == null) throw new IllegalStateException("Missing font " + file);
+            byte[] bytes = in.readAllBytes();
+            ByteBuffer data = MemoryUtil.memAlloc(bytes.length).put(bytes).flip(); // lives as long as the context
+            if (nvgCreateFontMem(vg, name, data, false) == -1) throw new IllegalStateException("Bad font " + file);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private float tx, ty, ts = 1;
+
+    /** background (optional) is drawn first, so panels in ui blur it too. */
+    public void frame(int fbWidth, int fbHeight, float scale, Runnable background, Runnable ui) {
+        width = fbWidth / scale;
+        height = fbHeight / scale;
+        try (GlState ignored = new GlState()) {
+            if (blur.resize(fbWidth, fbHeight)) {
+                if (blurImage != 0) nvgDeleteImage(vg, blurImage);
+                blurImage = nvglCreateImageFromHandle(vg, blur.texture(), blur.width, blur.height, NVG_IMAGE_FLIPY | NVG_IMAGE_NODELETE);
+            }
+            if (background != null) {
+                glBindFramebuffer(GL_FRAMEBUFFER, 0);
+                glViewport(0, 0, fbWidth, fbHeight);
+                glColorMask(true, true, true, true);
+                nvgBeginFrame(vg, width, height, scale);
+                background.run();
+                nvgEndFrame(vg);
+            }
+            blur.render(fbWidth, fbHeight);
+            nvgBeginFrame(vg, width, height, scale);
+            ui.run();
+            nvgEndFrame(vg);
+        }
+    }
+
+    public void push(float x, float y, float scale) {
+        nvgSave(vg);
+        nvgTranslate(vg, x, y);
+        nvgScale(vg, scale, scale);
+        tx = x;
+        ty = y;
+        ts = scale;
+    }
+
+    public void pop() {
+        nvgRestore(vg);
+        tx = ty = 0;
+        ts = 1;
+    }
+
+    private static NVGColor color(int argb, NVGColor out) {
+        return nvgRGBAf((argb >> 16 & 255) / 255f, (argb >> 8 & 255) / 255f, (argb & 255) / 255f, (argb >>> 24) / 255f, out);
+    }
+
+    public void alpha(float a) { nvgGlobalAlpha(vg, Math.clamp(a, 0, 1)); }
+
+    public void rect(float x, float y, float w, float h, float r, int argb) {
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            nvgBeginPath(vg);
+            nvgRoundedRect(vg, x, y, w, h, r);
+            nvgFillColor(vg, color(argb, NVGColor.malloc(s)));
+            nvgFill(vg);
+        }
+    }
+
+    public void gradient(float x, float y, float w, float h, float r, int from, int to) {
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            NVGPaint p = nvgLinearGradient(vg, x, y, x + w, y + h * 0.3f, color(from, NVGColor.malloc(s)), color(to, NVGColor.malloc(s)), NVGPaint.malloc(s));
+            nvgBeginPath(vg);
+            nvgRoundedRect(vg, x, y, w, h, r);
+            nvgFillPaint(vg, p);
+            nvgFill(vg);
+        }
+    }
+
+    /** Soft shadow, blurred backdrop, graphite tint and a thin outline. */
+    public void panel(float x, float y, float w, float h) {
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            NVGPaint shadow = nvgBoxGradient(vg, x, y + 4, w, h, 14, 20, color(0x80000000, NVGColor.malloc(s)), color(0, NVGColor.malloc(s)), NVGPaint.malloc(s));
+            nvgBeginPath(vg);
+            nvgRect(vg, x - 20, y - 16, w + 40, h + 40);
+            nvgFillPaint(vg, shadow);
+            nvgFill(vg);
+            NVGPaint back = nvgImagePattern(vg, -tx / ts, -ty / ts, width / ts, height / ts, 0, blurImage, 1, NVGPaint.malloc(s));
+            nvgBeginPath(vg);
+            nvgRoundedRect(vg, x, y, w, h, 11);
+            nvgFillPaint(vg, back);
+            nvgFill(vg);
+            rect(x, y, w, h, 11, GRAPHITE);
+            nvgBeginPath(vg);
+            nvgRoundedRect(vg, x + 0.5f, y + 0.5f, w - 1, h - 1, 10.5f);
+            nvgStrokeColor(vg, color(OUTLINE, NVGColor.malloc(s)));
+            nvgStrokeWidth(vg, 1);
+            nvgStroke(vg);
+        }
+    }
+
+    public float textWidth(String text, float size, boolean bold) {
+        nvgFontFace(vg, bold ? "bold" : "medium");
+        nvgFontSize(vg, size);
+        return nvgTextBounds(vg, 0, 0, text, (FloatBuffer) null);
+    }
+
+    /** Draws text vertically centred on y. */
+    public void text(String text, float x, float y, float size, boolean bold, int argb) {
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            nvgFontFace(vg, bold ? "bold" : "medium");
+            nvgFontSize(vg, size);
+            nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+            nvgFillColor(vg, color(argb, NVGColor.malloc(s)));
+            nvgText(vg, x, y, text);
+        }
+    }
+
+    public void centered(String text, float cx, float y, float size, boolean bold, int argb) {
+        text(text, cx - textWidth(text, size, bold) / 2, y, size, bold, argb);
+    }
+
+    /** Red vignette used by LowHP. */
+    public void vignette(int argb) {
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            NVGPaint p = nvgRadialGradient(vg, width / 2, height / 2, height * 0.35f, width * 0.65f,
+                    color(argb & 0x00FFFFFF, NVGColor.malloc(s)), color(argb, NVGColor.malloc(s)), NVGPaint.malloc(s));
+            nvgBeginPath(vg);
+            nvgRect(vg, 0, 0, width, height);
+            nvgFillPaint(vg, p);
+            nvgFill(vg);
+        }
+    }
+
+    public void line(float width, int argb, float... points) {
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            nvgBeginPath(vg);
+            nvgMoveTo(vg, points[0], points[1]);
+            for (int i = 2; i < points.length; i += 2) nvgLineTo(vg, points[i], points[i + 1]);
+            nvgStrokeColor(vg, color(argb, NVGColor.malloc(s)));
+            nvgStrokeWidth(vg, width);
+            nvgLineCap(vg, NVG_ROUND);
+            nvgLineJoin(vg, NVG_ROUND);
+            nvgStroke(vg);
+        }
+    }
+
+    /** Convex polygon with a diagonal gradient. */
+    public void poly(int from, int to, float... p) {
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            nvgBeginPath(vg);
+            nvgMoveTo(vg, p[0], p[1]);
+            for (int i = 2; i < p.length; i += 2) nvgLineTo(vg, p[i], p[i + 1]);
+            nvgClosePath(vg);
+            nvgFillPaint(vg, nvgLinearGradient(vg, p[0], p[1], p[p.length - 2], p[p.length - 1] + 1,
+                    color(from, NVGColor.malloc(s)), color(to, NVGColor.malloc(s)), NVGPaint.malloc(s)));
+            nvgFill(vg);
+        }
+    }
+
+    public void ring(float cx, float cy, float r, float width, int argb) {
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            nvgBeginPath(vg);
+            nvgCircle(vg, cx, cy, r);
+            nvgStrokeColor(vg, color(argb, NVGColor.malloc(s)));
+            nvgStrokeWidth(vg, width);
+            nvgStroke(vg);
+        }
+    }
+
+    public void glow(float cx, float cy, float r, int argb) {
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            NVGPaint p = nvgRadialGradient(vg, cx, cy, 0, r, color(argb, NVGColor.malloc(s)), color(argb & 0xFFFFFF, NVGColor.malloc(s)), NVGPaint.malloc(s));
+            nvgBeginPath(vg);
+            nvgCircle(vg, cx, cy, r);
+            nvgFillPaint(vg, p);
+            nvgFill(vg);
+        }
+    }
+
+    public void spaced(String text, float x, float y, float size, float spacing, int argb) {
+        nvgTextLetterSpacing(vg, spacing);
+        text(text, x, y, size, true, argb);
+        nvgTextLetterSpacing(vg, 0);
+    }
+
+    /** Wraps a game GL texture; the game keeps ownership. */
+    public int wrapTexture(int glId, int w, int h) {
+        return nvglCreateImageFromHandle(vg, glId, w, h, NVG_IMAGE_NEAREST | NVG_IMAGE_NODELETE);
+    }
+
+    public void deleteImage(int image) { nvgDeleteImage(vg, image); }
+
+    /** Draws the 8x8 face of a 64x64 skin. */
+    public void face(int image, float x, float y, float size) {
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            float k = size / 8;
+            for (int u : new int[]{8, 40}) { // head, then hat layer
+                NVGPaint p = nvgImagePattern(vg, x - u * k, y - 8 * k, 64 * k, 64 * k, 0, image, 1, NVGPaint.malloc(s));
+                nvgBeginPath(vg);
+                nvgRoundedRect(vg, x, y, size, size, 5);
+                nvgFillPaint(vg, p);
+                nvgFill(vg);
+            }
+        }
+    }
+
+    /** Vector icons on a 16x16 grid. */
+    public void icon(String name, float x, float y, float size, int c) {
+        nvgSave(vg);
+        nvgTranslate(vg, x, y);
+        nvgScale(vg, size / 16, size / 16);
+        switch (name) {
+            case "globe" -> { ring(8, 8, 7, 1.4f, c); line(1.2f, c, 1, 8, 15, 8); line(1.2f, c, 8, 1, 5, 5, 5, 11, 8, 15, 11, 11, 11, 5, 8, 1); }
+            case "swap" -> { line(1.6f, c, 2, 5, 14, 5, 11, 2); line(1.6f, c, 14, 11, 2, 11, 5, 14); }
+            case "user" -> { ring(8, 5, 3, 1.5f, c); line(1.5f, c, 2, 15, 3, 11, 6, 10, 10, 10, 13, 11, 14, 15); }
+            case "sliders" -> { for (int i = 0; i < 3; i++) { line(1.4f, c, 2, 3 + i * 5, 14, 3 + i * 5); ring(i == 1 ? 11 : 5, 3 + i * 5, 1.6f, 1.6f, c); } }
+            case "power" -> { line(1.7f, c, 8, 1, 8, 8); line(1.7f, c, 5, 3.5f, 2, 7, 2.5f, 11, 5, 14, 8, 15, 11, 14, 13.5f, 11, 14, 7, 11, 3.5f); }
+            case "search" -> { ring(7, 7, 5, 1.6f, c); line(1.8f, c, 11, 11, 15, 15); }
+            case "eye" -> { line(1.4f, c, 1, 8, 4, 4, 8, 3, 12, 4, 15, 8, 12, 12, 8, 13, 4, 12, 1, 8); ring(8, 8, 2.2f, 1.6f, c); }
+            case "tool" -> { line(2.4f, c, 2, 14, 9, 7); ring(11, 5, 3.2f, 1.7f, c); }
+            case "layout" -> { line(1.4f, c, 2, 2, 14, 2, 14, 14, 2, 14, 2, 2); line(1.4f, c, 2, 6, 14, 6); line(1.4f, c, 6, 6, 6, 14); }
+            case "flask" -> { line(1.5f, c, 6, 1, 10, 1); line(1.5f, c, 6.5f, 1, 6.5f, 6, 2, 14, 4, 15, 12, 15, 14, 14, 9.5f, 6, 9.5f, 1); line(1.5f, c, 4, 11, 12, 11); }
+            case "timer" -> { ring(8, 9, 6, 1.5f, c); line(1.5f, c, 6, 1, 10, 1); line(1.5f, c, 8, 9, 8, 5.5f); }
+            case "people" -> { ring(6, 5, 2.6f, 1.4f, c); line(1.4f, c, 1, 14, 3, 10, 9, 10, 11, 14); ring(12, 6, 2, 1.2f, c); line(1.2f, c, 12, 10, 15, 13); }
+            case "clock" -> { ring(8, 8, 7, 1.5f, c); line(1.5f, c, 8, 4, 8, 8, 11, 10); }
+            case "bolt" -> line(1.7f, c, 10, 1, 3, 9, 8, 9, 6, 15, 13, 7, 8, 7, 10, 1);
+            case "shield" -> line(1.5f, c, 8, 1, 14, 3, 13, 10, 8, 15, 3, 10, 2, 3, 8, 1);
+            case "trap" -> { line(1.5f, c, 2, 3, 14, 3, 14, 13, 2, 13, 2, 3); line(1.3f, c, 6, 3, 6, 13); line(1.3f, c, 10, 3, 10, 13); }
+            case "pearl" -> { ring(8, 8, 6, 1.6f, c); glow(6, 6, 4, c); }
+            case "rocket" -> { line(1.5f, c, 8, 1, 11, 5, 11, 11, 5, 11, 5, 5, 8, 1); line(1.5f, c, 8, 11, 8, 15); line(1.4f, c, 5, 9, 3, 12); line(1.4f, c, 11, 9, 13, 12); }
+            case "trash" -> { line(1.4f, c, 2, 4, 14, 4); line(1.4f, c, 4, 4, 5, 15, 11, 15, 12, 4); line(1.4f, c, 6, 4, 6, 1.5f, 10, 1.5f, 10, 4); }
+            case "check" -> line(2, c, 2, 9, 6, 13, 14, 3);
+            case "back" -> line(1.8f, c, 9, 2, 3, 8, 9, 14, 3, 8, 15, 8);
+            case "arrow" -> line(1.8f, c, 5, 2, 11, 8, 5, 14);
+            default -> ring(8, 8, 5, 2, c);
+        }
+        nvgRestore(vg);
+    }
+}

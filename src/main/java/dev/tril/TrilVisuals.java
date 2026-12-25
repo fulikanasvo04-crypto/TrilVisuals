@@ -1,0 +1,30 @@
+package dev.tril;
+
+import dev.tril.config.Config;
+import dev.tril.game.Game;
+import dev.tril.modules.Modules;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.LivingEntity;
+
+public class TrilVisuals implements ClientModInitializer {
+    @Override
+    public void onInitializeClient() {
+        Config.load();
+        ClientTickEvents.END_CLIENT_TICK.register(Game::tick);
+        ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> Config.save());
+        AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
+            if (level.isClientSide() && entity instanceof LivingEntity living) Game.attack(living);
+            return InteractionResult.PASS;
+        });
+        // hide the vanilla crosshair while ours is on
+        HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, vanilla -> (graphics, delta) -> {
+            if (!Modules.CROSSHAIR.enabled) vanilla.extractRenderState(graphics, delta);
+        });
+    }
+}

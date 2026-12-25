@@ -1,0 +1,142 @@
+package dev.tril.game;
+
+import dev.tril.account.Accounts;
+import dev.tril.config.Config;
+import dev.tril.modules.Modules;
+import dev.tril.ui.ClickScreen;
+import dev.tril.ui.Hud;
+import dev.tril.ui.MenuScreen;
+import dev.tril.ui.Overlay;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.ArrayDeque;
+import java.util.HashSet;
+import java.util.Set;
+
+/** Per-tick game logic and the state the renderers read. */
+public final class Game {
+    public record Wave(Vec3 at, long born) {}
+
+    public static final ArrayDeque<Wave> waves = new ArrayDeque<>();
+    public static final ArrayDeque<Vec3> trail = new ArrayDeque<>();
+    public static final Item[] BIND_ITEMS = {Items.NETHERITE_SCRAP, Items.ENDER_PEARL, Items.FIREWORK_ROCKET};
+    public static float fov = 70;
+    public static long lastHit;
+    private static LivingEntity attacked;
+    private static float zoom = 1;
+    private static long zoomTime, lastKillMessage;
+    private static boolean onGround, accountRestored;
+    private static final Set<Integer> held = new HashSet<>();
+
+    private static boolean down(Minecraft mc, int key) {
+        return GLFW.glfwGetKey(mc.getWindow().handle(), key) == GLFW.GLFW_PRESS;
+    }
+
+    private static boolean pressed(int code, boolean down) {
+        if (!down) {
+            held.remove(code);
+            return false;
+        }
+        return held.add(code);
+    }
+
+    public static void attack(LivingEntity entity) {
+        attacked = entity;
+        lastHit = System.currentTimeMillis();
+    }
+
+    /** Entity under the crosshair, or the one hit within the last three seconds. */
+    public static LivingEntity target(Minecraft mc) {
+        if (mc.hitResult instanceof EntityHitResult hit && hit.getEntity() instanceof LivingEntity living && !living.isInvisible()) return living;
+        boolean recent = attacked != null && attacked.isAlive() && attacked.level() == mc.level && System.currentTimeMillis() - lastHit < 3000;
+        return recent ? attacked : null;
+    }
+
+    public static int count(Minecraft mc, Item item) {
+        var inventory = mc.player.getInventory();
+        int total = 0;
+        for (int i = 0; i < inventory.getContainerSize(); i++)
+            if (inventory.getItem(i).is(item)) total += inventory.getItem(i).getCount();
+        return total;
+    }
+
+    /** Called from the camera mixin: applies smooth zoom and remembers the field of view. */
+    public static float applyFov(float base) {
+        Minecraft mc = Minecraft.getInstance();
+        long now = System.nanoTime();
+        float dt = Math.min((now - zoomTime) / 1.0e9f, 0.05f);
+        zoomTime = now;
+        boolean zooming = Modules.ZOOM.enabled && mc.gui.screen() == null && down(mc, GLFW.GLFW_KEY_C);
+        zoom += ((zooming ? Modules.ZOOM.value : 1) - zoom) * (1 - (float) Math.exp(-14 * dt));
+        fov = base / zoom;
+        return fov;
+    }
+
+    public static void tick(Minecraft mc) {
+        Actions.run();
+        var screen = mc.gui.screen();
+        if (screen instanceof TitleScreen && Overlay.healthy()) {
+            if (!accountRestored && !Config.data.account.isEmpty()) Accounts.use(Config.data.account);
+            accountRestored = true;
+            mc.gui.setScreen(new MenuScreen());
+        } else if (screen instanceof MenuScreen && !Overlay.healthy()) {
+            mc.gui.setScreen(new TitleScreen());
+        }
+        boolean shift = pressed(GLFW.GLFW_KEY_RIGHT_SHIFT, down(mc, GLFW.GLFW_KEY_RIGHT_SHIFT));
+        if (mc.player == null || mc.level == null) {
+            trail.clear();
+            waves.clear();
+            attacked = null;
+            return;
+        }
+        if (shift && mc.gui.screen() == null) mc.gui.setScreen(new ClickScreen());
+        boolean free = mc.gui.screen() == null;
+
+        if (Modules.SPRINT.enabled && free && mc.options.keyUp.isDown()) mc.options.keySprint.setDown(true);
+
+        if (onGround && !mc.player.onGround() && mc.player.getDeltaMovement().y > 0)
+            waves.add(new Wave(new Vec3(mc.player.xo, mc.player.yo + 0.02, mc.player.zo), System.currentTimeMillis()));
+        onGround = mc.player.onGround();
+        while (waves.size() > 8) waves.poll();
+
+        trail.add(mc.player.position().add(0, 0.15, 0));
+        while (trail.size() > (int) Modules.TRAIL.value) trail.poll();
+
+        int[] keys = {GLFW.GLFW_KEY_Z, GLFW.GLFW_KEY_X, GLFW.GLFW_KEY_V};
+        for (int i = 0; i < keys.length; i++) {
+            if (!pressed(keys[i], down(mc, keys[i])) || !free || !Modules.BINDS.enabled) continue;
+            for (int slot = 0; slot < 9; slot++)
+                if (mc.player.getInventory().getItem(slot).is(BIND_ITEMS[i])) {
+                    mc.player.getInventory().setSelectedSlot(slot);
+                    break;
+                }
+        }
+
+        boolean middle = GLFW.glfwGetMouseButton(mc.getWindow().handle(), GLFW.GLFW_MOUSE_BUTTON_MIDDLE) == GLFW.GLFW_PRESS;
+        if (pressed(-2, middle) && free && Modules.FRIENDS.enabled && target(mc) instanceof Player friend) {
+            String name = friend.getName().getString();
+            boolean added = Config.data.friends.add(name);
+            if (!added) Config.data.friends.remove(name);
+            Hud.notify((added ? "+ " : "- ") + name);
+            Config.save();
+        }
+
+        if (attacked != null && attacked.isDeadOrDying()) {
+            long now = System.currentTimeMillis();
+            // at most one message per 5 s, only for players hit moments ago
+            if (Modules.KILL_MESSAGE.enabled && attacked instanceof Player && now - lastHit < 3000 && now - lastKillMessage > 5000) {
+                mc.player.connection.sendChat("gg");
+                lastKillMessage = now;
+            }
+            attacked = null;
+        }
+    }
+}
