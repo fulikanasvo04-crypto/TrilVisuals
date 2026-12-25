@@ -1,21 +1,15 @@
 package dev.tril.mixin;
 
-import dev.tril.modules.Modules;
-import net.minecraft.client.particle.Particle;
-import net.minecraft.client.particle.ParticleEngine;
-import net.minecraft.core.particles.ParticleOptions;
+import dev.tril.game.Game;
+import net.minecraft.client.Camera;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
-@Mixin(ParticleEngine.class)
-public abstract class ParticleMixin {
-
-    @Inject(method = "createParticle", at = @At("HEAD"), cancellable = true)
-    private void tril$noParticles(ParticleOptions options, double x, double y, double z, double xd, double yd, double zd, CallbackInfoReturnable<Particle> cir) {
-        if (Modules.OPTIMIZATION.enabled && Modules.OPTIMIZATION.getBool("particles", true)) {
-            cir.setReturnValue(null);
-        }
+@Mixin(Camera.class)
+public abstract class CameraMixin {
+    @ModifyVariable(method = "setup", at = @At("HEAD"), argsOnly = true, ordinal = 0)
+    private float tril$fov(float fov) {
+        return Game.applyFov(fov);
     }
 }

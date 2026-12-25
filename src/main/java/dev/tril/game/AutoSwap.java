@@ -126,7 +126,7 @@ public final class AutoSwap {
             ticksLeft = delayTicks;
             finishTask = () -> {
                 if (mc.player != null && mc.gameMode != null) {
-                    mc.gameMode.handleInventoryMouseClick(mc.player.inventoryMenu.containerId, slotToSwap, 40, ContainerInput.SWAP, mc.player);
+                    mc.gameMode.handleContainerInput(mc.player.inventoryMenu.containerId, slotToSwap, 40, ContainerInput.SWAP, mc.player);
                     if (Modules.AUTO_SWAP.getBool("notify", true)) Hud.notify("Swap -> " + foundName);
                 }
                 if (stopMove) {

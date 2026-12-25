@@ -43,7 +43,7 @@ public abstract class ItemScrollerMixin<T extends AbstractContainerMenu> {
         }
         tril$lastScrollMs = now;
 
-        mc.gameMode.handleInventoryMouseClick(
+        mc.gameMode.handleContainerInput(
                 menu.containerId,
                 hoveredSlot.index,
                 0,
