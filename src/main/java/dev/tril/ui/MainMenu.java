@@ -74,7 +74,7 @@ final class MainMenu {
         if (alts) AltManager.draw(c, mc, dt);
         else buttons(c, mc, dt);
         language(c);
-        c.centered("TrilVisuals 1.0.0 • Minecraft 26.2 • Fabric", c.width / 2, c.height - 16, 10, false, 0xA0FFFFFF);
+        c.centered("TrilVisuals 1.1.0 • Minecraft 26.2 • Fabric", c.width / 2, c.height - 16, 10, false, 0xA0FFFFFF);
     }
 
     private static void buttons(Canvas c, Minecraft mc, float dt) {
