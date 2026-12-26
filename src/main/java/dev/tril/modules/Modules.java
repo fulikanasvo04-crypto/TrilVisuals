@@ -45,6 +45,9 @@ public final class Modules {
     public static final Module POTIONS = hud("Potions", "Активные эффекты", "Active effects");
     public static final Module NEARBY = hud("NearBy", "Видимые игроки рядом", "Visible players nearby");
     public static final Module COOLDOWNS = hud("Cooldowns", "Перезарядка предметов", "Item cooldowns");
+    public static final Module ARMOR = hud("Armor", "Прочность брони", "Armor durability");
+    public static final Module INFO = hud("Info", "Координаты и скорость", "Coordinates and speed");
+    public static final Module NOTIFY = hud("Notifications", "Уведомления о событиях", "Event notifications");
 
     private static Module esp() {
         return add("Visuals", "TargetESP", true, "Подсветка текущей цели", "Highlights current target")
@@ -65,3 +68,4 @@ public final class Modules {
         return m;
     }
 }
+
