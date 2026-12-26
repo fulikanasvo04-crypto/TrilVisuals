@@ -27,6 +27,21 @@ public final class Module {
         throw new IllegalArgumentException(name + "." + id);
     }
 
+    public boolean getBool(String id, boolean def) {
+        for (Setting s : settings) if (s.id.equals(id)) return s.value > 0.5f;
+        return def;
+    }
+
+    public float getFloat(String id, float def) {
+        for (Setting s : settings) if (s.id.equals(id)) return s.value;
+        return def;
+    }
+
+    public int getInt(String id, int def) {
+        for (Setting s : settings) if (s.id.equals(id)) return Math.round(s.value);
+        return def;
+    }
+
     Module slider(String ruLabel, String enLabel, float value, float min, float max) {
         return slider("main", ruLabel, enLabel, value, min, max, 1);
     }
