@@ -7,6 +7,8 @@ import dev.tril.render.Canvas;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 final class WorldFx {
@@ -42,26 +44,34 @@ final class WorldFx {
                 last = pt3; i++;
             }
         }
-        if (Modules.LUME.enabled && mc.player != null) {
+        if (Modules.LUME.enabled && mc.player != null && mc.level != null) {
             var pm = Modules.LUME;
-            var ms = pm.get("mode") != null ? pm.get("mode") : pm.get("spawn");
-            int mode = ms != null ? ms.index() : 0, cnt = (int) pm.v();
+            int mode = pm.get("mode") != null ? pm.get("mode").index() : 0;
+            int shape = pm.get("shape") != null ? pm.get("shape").index() : 0;
+            int cnt = (int) pm.v();
             if ((mode == 1 && mc.player.getDeltaMovement().horizontalDistance() > 0.005) || mode == 2) {
                 Vec3 base = mc.player.getPosition(pt);
                 for (int i = 0; i < cnt; i++) {
                     double a = i * 2.399 + time * 0.45, r = 1.0 + (i % 5) * 0.42;
-                    float[] s = project(base.add(Math.cos(a) * r, 0.35 + (i % 4) * 0.48 + Math.sin(time * 2.2 + i) * 0.25, Math.sin(a) * r));
-                    if (s != null) c.glow(s[0], s[1], Math.clamp(focal * 0.09f / s[2], 3f, 20f), fade(i % 2 == 0 ? Config.from() : Config.to(), 0.9f));
+                    Vec3 pos = base.add(Math.cos(a) * r, 0.35 + (i % 4) * 0.48 + Math.sin(time * 2.2 + i) * 0.25, Math.sin(a) * r);
+                    if (visible(mc, pos)) {
+                        float[] s = project(pos);
+                        if (s != null) drawParticle(c, shape, s[0], s[1], Math.clamp(focal * 0.11f / s[2], 3.5f, 18f), time * 1.8 + i, fade(i % 2 == 0 ? Config.from() : Config.to(), 0.92f));
+                    }
                 }
             }
             LivingEntity ht = Game.target(mc);
             float ha = (System.currentTimeMillis() - Game.lastHit) / 1000f;
             if ((mode == 0 || mode == 2) && ht != null && ha >= 0 && ha < 1.2f) {
                 Vec3 tb = ht.getPosition(pt).add(0, ht.getBbHeight() * 0.5, 0);
+                float fadeOut = 1f - ha / 1.2f;
                 for (int i = 0; i < cnt; i++) {
                     double a = i * 2.399 + ha * 3.0, ex = 0.35 + ha * (1.25 + (i % 4) * 0.25);
-                    float[] s = project(tb.add(Math.cos(a) * ex, Math.sin(i * 1.7 + ha * 3.5) * (0.45 + ha * 0.55), Math.sin(a) * ex));
-                    if (s != null) c.glow(s[0], s[1], Math.clamp(focal * 0.10f / s[2], 3.5f, 22f), fade(i % 2 == 0 ? Config.from() : Config.to(), 0.95f * (1f - ha / 1.2f)));
+                    Vec3 pos = tb.add(Math.cos(a) * ex, Math.sin(i * 1.7 + ha * 3.5) * (0.45 + ha * 0.55), Math.sin(a) * ex);
+                    if (visible(mc, pos)) {
+                        float[] s = project(pos);
+                        if (s != null) drawParticle(c, shape, s[0], s[1], Math.clamp(focal * 0.13f / s[2], 4f, 22f), ha * 4.0 + i, fade(i % 2 == 0 ? Config.from() : Config.to(), 0.96f * fadeOut));
+                    }
                 }
             }
         }
@@ -79,6 +89,44 @@ final class WorldFx {
             float n = Modules.CROSSHAIR.v();
             c.line(1.6f, Config.to(), cx - n - 3, cy, cx - 3, cy); c.line(1.6f, Config.to(), cx + 3, cy, cx + n + 3, cy);
             c.line(1.6f, Config.to(), cx, cy - n - 3, cx, cy - 3); c.line(1.6f, Config.to(), cx, cy + 3, cx, cy + n + 3);
+        }
+    }
+
+    private static boolean visible(Minecraft mc, Vec3 pos) {
+        return mc.level.clip(new ClipContext(eye, pos, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, mc.player)).getType() == HitResult.Type.MISS;
+    }
+
+    private static void drawParticle(Canvas c, int shape, float x, float y, float sz, double rot, int col) {
+        float a = ((col >>> 24) & 0xFF) / 255f;
+        c.glow(x, y, sz * 1.45f, fade(col, a * 0.35f));
+        switch (shape) {
+            case 0 -> { // Stars (5-конечная звезда)
+                float st = Math.max(1.3f, sz * 0.16f);
+                for (int i = 0; i < 5; i++) {
+                    double a1 = rot + i * Math.PI * 0.4, a2 = rot + (i + 2) * Math.PI * 0.4;
+                    c.line(st, col, x + (float) Math.cos(a1) * sz, y + (float) Math.sin(a1) * sz, x + (float) Math.cos(a2) * sz, y + (float) Math.sin(a2) * sz);
+                }
+                c.glow(x, y, sz * 0.45f, fade(0xFFFFFFFF, a * 0.85f));
+            }
+            case 2 -> { // Sparkles (4-лучевая искра)
+                float st = Math.max(1.4f, sz * 0.18f), cs = (float) Math.cos(rot), sn = (float) Math.sin(rot);
+                c.line(st, col, x - cs * sz, y - sn * sz, x + cs * sz, y + sn * sz);
+                c.line(st, col, x + sn * sz, y - cs * sz, x - sn * sz, y + cs * sz);
+                c.glow(x, y, sz * 0.5f, fade(0xFFFFFFFF, a * 0.9f));
+            }
+            case 3 -> { // Snowflakes (снежинка)
+                float st = Math.max(1.2f, sz * 0.15f);
+                for (int i = 0; i < 3; i++) {
+                    double ang = rot + i * Math.PI / 3;
+                    float dx = (float) Math.cos(ang) * sz, dy = (float) Math.sin(ang) * sz;
+                    c.line(st, col, x - dx, y - dy, x + dx, y + dy);
+                }
+                c.glow(x, y, sz * 0.4f, fade(0xFFFFFFFF, a * 0.8f));
+            }
+            default -> { // Orbs (светящиеся сферы)
+                c.glow(x, y, sz, col);
+                c.glow(x, y, sz * 0.42f, fade(0xFFFFFFFF, a * 0.85f));
+            }
         }
     }
     private static void esp(Canvas c, LivingEntity target, float pt) {
