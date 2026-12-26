@@ -45,8 +45,8 @@ final class WorldFx {
             }
         }
 
-        if (Modules.PARTICLES.enabled && mc.player != null) {
-            var pm = Modules.PARTICLES;
+        if (Modules.LUME.enabled && mc.player != null) {
+            var pm = Modules.LUME;
             var modeSetting = pm.get("mode") != null ? pm.get("mode") : pm.get("spawn");
             int modeIdx = modeSetting != null ? modeSetting.index() : 0;
             int count = (int) pm.v();
