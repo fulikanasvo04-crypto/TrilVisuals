@@ -9,6 +9,7 @@ public final class Modules {
 
     public static final Module LUME = add("Visuals", "Particles", false, "Частицы при ударе и ходьбе", "Particles on hit and walk")
             .mode("mode", "Режим", "Mode", 0, new String[]{"При ударе", "При ходьбе", "Оба"}, new String[]{"On hit", "On walk", "Both"})
+            .mode("shape", "Вид", "Shape", 0, new String[]{"Звезды", "Сферы", "Искры", "Снежинки"}, new String[]{"Stars", "Orbs", "Sparkles", "Snowflakes"})
             .slider("count", "Количество", "Amount", 24, 8, 60, 1);
     public static final Module TARGET_ESP = esp();
     public static final Module JUMP_CIRCLE = add("Visuals", "JumpCircle", true, "Волна в точке прыжка", "Wave where you jump");
@@ -69,3 +70,4 @@ public final class Modules {
         return m;
     }
 }
+
