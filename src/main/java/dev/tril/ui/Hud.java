@@ -54,7 +54,7 @@ public final class Hud {
         if (inGame && Input.leftClick) leftClicks.add(System.nanoTime());
         if (inGame && Input.rightClick) rightClicks.add(System.nanoTime());
 
-        if (Modules.LOW_HP.enabled && mc.player.getHealth() <= Modules.LOW_HP.value) {
+        if (Modules.LOW_HP.enabled && mc.player.getHealth() <= Modules.LOW_HP.v()) {
             float pulse = 0.6f + 0.4f * (float) Math.sin(System.nanoTime() / 2.0e8);
             c.vignette((int) (150 * pulse) << 24 | 0xC01818);
         }
@@ -66,14 +66,14 @@ public final class Hud {
         if (Modules.POTIONS.enabled) potions(c, mc, dt, editable);
         if (Modules.COOLDOWNS.enabled) cooldowns(c, mc, dt, editable);
         if (Modules.BINDS.enabled) binds(c, mc, dt, editable);
-        if (Modules.ARMOR.enabled) armor(c, mc, dt, editable);
+        if (Modules.ARMOR.enabled) ArmorHud.draw(c, mc, dt, editable);
         if (Modules.INFO.enabled) info(c, mc, dt, editable);
         if (Modules.NOTIFY.enabled) toasts(c, dt, editable);
     }
 
     /** Places a draggable, scalable widget; body draws in local coordinates. */
     private static void widget(Canvas c, Module m, float dx, float dy, float w, float h, float dt, boolean editable, Body body) {
-        float k = m.value / 100f;
+        float k = m.v() / 100f;
         float[] p = place(c, m.name, dx, dy, w * k, h * k, dt, editable);
         c.push(p[0], p[1], k);
         body.draw();
@@ -216,22 +216,6 @@ public final class Hud {
         });
     }
 
-    private static void armor(Canvas c, Minecraft mc, float dt, boolean editable) {
-        List<String> rows = new ArrayList<>();
-        List<ItemStack> stacks = new ArrayList<>();
-        for (EquipmentSlot slot : ARMOR) stacks.add(mc.player.getItemBySlot(slot));
-        stacks.add(mc.player.getMainHandItem());
-        stacks.add(mc.player.getOffhandItem());
-        for (ItemStack s : stacks) {
-            if (s.isEmpty()) continue;
-            String state = s.isDamageableItem() ? (100 * (s.getMaxDamage() - s.getDamageValue()) / s.getMaxDamage()) + "%" : "x" + s.getCount();
-            String name = s.getHoverName().getString();
-            rows.add((name.length() > 20 ? name.substring(0, 19) + "…" : name) + "\t" + state);
-        }
-        widget(c, Modules.ARMOR, 8, c.height - 140, 162, 34 + Math.max(1, rows.size()) * 15, dt, editable,
-                () -> card(c, "shield", Text.t("Броня", "Armor"), 162, rows, Text.t("Пусто", "Empty")));
-    }
-
     private static void info(Canvas c, Minecraft mc, float dt, boolean editable) {
         var p = mc.player;
         double speed = Math.hypot(p.getX() - p.xo, p.getZ() - p.zo) * 20;
@@ -266,7 +250,7 @@ public final class Hud {
     }
 
     /** Returns the animated on-screen position and handles dragging. */
-    private static float[] place(Canvas c, String id, float dx, float dy, float w, float h, float dt, boolean editable) {
+    static float[] place(Canvas c, String id, float dx, float dy, float w, float h, float dt, boolean editable) {
         float[] p = Config.data.positions.computeIfAbsent(id, k -> new float[]{dx, dy});
         if (editable && Input.leftClick && dragging == null && Input.over(p[0], p[1], w, h)) {
             dragging = id;
@@ -291,7 +275,7 @@ public final class Hud {
                 (info == null ? 0 : info.getLatency()) + " ms", LocalTime.now().format(TIME)};
         float w = 8;
         for (String s : parts) w += c.textWidth(s, 11, true) + 27;
-        float k = Modules.WATERMARK.value / 100f;
+        float k = Modules.WATERMARK.v() / 100f;
         float[] at = place(c, "WaterMark", 8, 8, w * k, 28 * k, dt, editable);
         c.push(at[0], at[1], k);
         float[] p = {0, 0};
