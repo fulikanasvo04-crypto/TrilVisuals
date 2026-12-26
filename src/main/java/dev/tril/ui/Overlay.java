@@ -1,5 +1,7 @@
 package dev.tril.ui;
 
+import dev.tril.game.AutoSwap;
+import dev.tril.game.ItemScroller;
 import dev.tril.render.Canvas;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ChatScreen;
@@ -9,14 +11,23 @@ public final class Overlay {
     private static Canvas canvas;
     private static long last;
     private static boolean failed, presented;
+    private static float currentScale = 1;
+
+    /** Framebuffer pixels per overlay unit. */
+    static float scale() { return currentScale; }
 
     /** True once the OpenGL hook has run and nothing has failed. */
     public static boolean healthy() { return presented && !failed; }
+
+    /** Mouse wheel over the ClickGUI. */
+    public static void scrollGui(double amount) { ClickGui.scroll((float) amount); }
 
     public static void frame() {
         Minecraft mc = Minecraft.getInstance();
         if (failed || mc == null || mc.gui == null) return;
         presented = true;
+        ItemScroller.drag(mc);
+        AutoSwap.poll(mc);
         long now = System.nanoTime();
         float dt = Math.min((now - last) / 1.0e9f, 0.05f);
         last = now;
@@ -32,9 +43,11 @@ public final class Overlay {
         GLFW.glfwGetWindowSize(window, ww, wh);
         if (fw[0] == 0 || fh[0] == 0 || ww[0] == 0) return;
         float scale = Math.max(1, Math.min(fh[0] / 540f, fw[0] / 800f));
+        currentScale = scale;
         Input.poll(window, (float) fw[0] / ww[0], scale);
         try {
             if (canvas == null) canvas = Canvas.create();
+            if (hud && ArmorHud.needsSnapshot()) canvas.snapshotNextFrame();
             canvas.frame(fw[0], fh[0], scale, menu ? () -> MainMenu.background(canvas) : null, () -> {
                 if (menu) MainMenu.draw(canvas, mc, dt);
                 if (hud) Hud.draw(canvas, mc, dt, screen != null, screen == null);
