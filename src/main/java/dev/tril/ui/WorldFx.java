@@ -132,7 +132,7 @@ final class WorldFx {
         }
         }
     
-    }
+    
 
     private static int fade(int argb, float alpha) {
         return (int) (Math.clamp(alpha, 0, 1) * 255) << 24 | argb & 0xFFFFFF;
@@ -161,4 +161,4 @@ final class WorldFx {
             last = next;
         }
     }
-}
+
