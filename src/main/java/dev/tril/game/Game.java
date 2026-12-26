@@ -21,6 +21,7 @@ import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.Set;
 
+/** Per-tick game logic and the state the renderers read. */
 public final class Game {
     public record Wave(Vec3 at, long born) {}
 
@@ -52,6 +53,7 @@ public final class Game {
         lastHit = System.currentTimeMillis();
     }
 
+    /** Entity under the crosshair, or the one hit within the last three seconds. */
     public static LivingEntity target(Minecraft mc) {
         if (mc.hitResult instanceof EntityHitResult hit && hit.getEntity() instanceof LivingEntity living && !living.isInvisible()) return living;
         boolean recent = attacked != null && attacked.isAlive() && attacked.level() == mc.level && System.currentTimeMillis() - lastHit < 3000;
@@ -66,19 +68,21 @@ public final class Game {
         return total;
     }
 
+    /** Called from the camera mixin: applies smooth zoom and remembers the field of view. */
     public static float applyFov(float base) {
         Minecraft mc = Minecraft.getInstance();
         long now = System.nanoTime();
         float dt = Math.min((now - zoomTime) / 1.0e9f, 0.05f);
         zoomTime = now;
         boolean zooming = Modules.ZOOM.enabled && mc.gui.screen() == null && down(mc, GLFW.GLFW_KEY_C);
-        zoom += ((zooming ? Modules.ZOOM.value : 1) - zoom) * (1 - (float) Math.exp(-14 * dt));
+        zoom += ((zooming ? Modules.ZOOM.v() : 1) - zoom) * (1 - (float) Math.exp(-14 * dt));
         fov = base / zoom;
         return fov;
     }
 
     public static void tick(Minecraft mc) {
         Actions.run();
+        Optimizer.tick(mc);
         var screen = mc.gui.screen();
         if (screen instanceof TitleScreen && Overlay.healthy()) {
             if (!accountRestored && !Config.data.account.isEmpty()) Accounts.use(Config.data.account);
@@ -92,7 +96,6 @@ public final class Game {
             trail.clear();
             waves.clear();
             attacked = null;
-            AutoSwap.reset();
             return;
         }
         if (shift && mc.gui.screen() == null) mc.gui.setScreen(new ClickScreen());
@@ -100,9 +103,7 @@ public final class Game {
 
         AutoSwap.tick(mc);
 
-        if (Modules.SPRINT.enabled && free && !AutoSwap.isBusy() && mc.options.keyUp.isDown()) {
-            mc.options.keySprint.setDown(true);
-        }
+        if (Modules.SPRINT.enabled && free && mc.options.keyUp.isDown()) mc.options.keySprint.setDown(true);
 
         if (onGround && !mc.player.onGround() && mc.player.getDeltaMovement().y > 0)
             waves.add(new Wave(new Vec3(mc.player.xo, mc.player.yo + 0.02, mc.player.zo), System.currentTimeMillis()));
@@ -110,7 +111,7 @@ public final class Game {
         while (waves.size() > 8) waves.poll();
 
         trail.add(mc.player.position().add(0, 0.15, 0));
-        while (trail.size() > (int) Modules.TRAIL.value) trail.poll();
+        while (trail.size() > (int) Modules.TRAIL.v()) trail.poll();
 
         int[] keys = {GLFW.GLFW_KEY_Z, GLFW.GLFW_KEY_X, GLFW.GLFW_KEY_V};
         for (int i = 0; i < keys.length; i++) {
@@ -120,10 +121,6 @@ public final class Game {
                     mc.player.getInventory().setSelectedSlot(slot);
                     break;
                 }
-        }
-
-        if (pressed(GLFW.GLFW_KEY_G, down(mc, GLFW.GLFW_KEY_G)) && free && Modules.AUTO_SWAP.enabled && !AutoSwap.isBusy()) {
-            AutoSwap.trigger(mc);
         }
 
         boolean middle = GLFW.glfwGetMouseButton(mc.getWindow().handle(), GLFW.GLFW_MOUSE_BUTTON_MIDDLE) == GLFW.GLFW_PRESS;
@@ -137,6 +134,7 @@ public final class Game {
 
         if (attacked != null && attacked.isDeadOrDying()) {
             long now = System.currentTimeMillis();
+            // at most one message per 5 s, only for players hit moments ago
             if (Modules.KILL_MESSAGE.enabled && attacked instanceof Player && now - lastHit < 3000 && now - lastKillMessage > 5000) {
                 mc.player.connection.sendChat("gg");
                 lastKillMessage = now;
