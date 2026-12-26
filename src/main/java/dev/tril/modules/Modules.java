@@ -9,14 +9,14 @@ public final class Modules {
 
     public static final Module LUME = add("Visuals", "Particles", false, "Частицы при ударе и ходьбе", "Particles on hit and walk")
             .mode("mode", "Режим", "Mode", 0, new String[]{"При ударе", "При ходьбе", "Оба"}, new String[]{"On hit", "On walk", "Both"})
-            .slider("count", "Количество", "Amount", 24, 8, 60);
+            .slider("count", "Количество", "Amount", 24, 8, 60, 1);
     public static final Module TARGET_ESP = esp();
     public static final Module JUMP_CIRCLE = add("Visuals", "JumpCircle", true, "Волна в точке прыжка", "Wave where you jump");
-    public static final Module TRAIL = add("Visuals", "Trail", false, "След за вами", "Trail behind you").slider("length", "Длина", "Length", 20, 8, 40);
+    public static final Module TRAIL = add("Visuals", "Trail", false, "След за вами", "Trail behind you").slider("length", "Длина", "Length", 20, 8, 40, 1);
     public static final Module HIT_MARKER = add("Visuals", "HitMarker", true, "Крестик при ударе", "Cross on hit");
-    public static final Module CROSSHAIR = add("Visuals", "Crosshair", false, "Свой прицел вместо ванильного", "Custom crosshair").slider("size", "Размер", "Size", 5, 2, 12);
-    public static final Module LOW_HP = add("Visuals", "LowHP", true, "Красная виньетка при малом здоровье", "Red vignette on low health").slider("hp", "HP", "HP", 8, 2, 16);
-    public static final Module ZOOM = add("Visuals", "Zoom", true, "Плавное приближение на C", "Smooth zoom on C").slider("factor", "Кратность", "Factor", 4, 2, 8);
+    public static final Module CROSSHAIR = add("Visuals", "Crosshair", false, "Свой прицел вместо ванильного", "Custom crosshair").slider("size", "Размер", "Size", 5, 2, 12, 1);
+    public static final Module LOW_HP = add("Visuals", "LowHP", true, "Красная виньетка при малом здоровье", "Red vignette on low health").slider("hp", "HP", "HP", 8, 2, 16, 1);
+    public static final Module ZOOM = add("Visuals", "Zoom", true, "Плавное приближение на C", "Smooth zoom on C").slider("factor", "Кратность", "Factor", 4, 2, 8, 1);
 
     public static final Module VIEW_MODEL = add("Visuals", "ViewModel", false, "Изменяет положение и размер рук и предметов от первого лица", "Moves and scales first person hands")
             .slider("rx", "Правая X", "Right X", 0, -2, 2, 0.05f).slider("ry", "Правая Y", "Right Y", 0, -2, 2, 0.05f).slider("rz", "Правая Z", "Right Z", 0, -2, 2, 0.05f)
@@ -45,28 +45,23 @@ public final class Modules {
     public static final Module POTIONS = hud("Potions", "Активные эффекты", "Active effects");
     public static final Module NEARBY = hud("NearBy", "Видимые игроки рядом", "Visible players nearby");
     public static final Module COOLDOWNS = hud("Cooldowns", "Перезарядка предметов", "Item cooldowns");
-    public static final Module KEYCAPS = hud("KeyCaps", "Клавиши WASD и CPS мыши", "WASD keys and mouse CPS");
-    public static final Module ARMOR = hud("ArmorHud", "Прочность брони и предметов", "Armor and item durability");
-    public static final Module INFO = hud("Info", "Координаты, сторона света, скорость", "Coordinates, facing, speed");
-    public static final Module NOTIFY = hud("Notifications", "Уведомления клиента", "Client notifications");
 
     private static Module esp() {
-        Module m = add("Visuals", "TargetESP", true, "Кольцо, души или ромб на видимой цели", "Ring, souls or diamond on a visible target")
-                .mode("mode", "Режим", "Mode", 2, new String[]{"Кольцо", "Души", "Ромб"}, new String[]{"Ring", "Souls", "Diamond"})
-                .slider("speed", "Скорость вращения", "Rotation speed", 1.5f, 0, 5, 0.1f).slider("size", "Размер %", "Size %", 100, 30, 200, 1)
-                .mode("color", "Цвет", "Color", 0, new String[]{"Тема клиента", "Свой RGB"}, new String[]{"Theme", "Custom RGB"})
-                .slider("r", "Красный", "Red", 80, 0, 255, 1).slider("g", "Зеленый", "Green", 200, 0, 255, 1).slider("b", "Синий", "Blue", 255, 0, 255, 1);
-        for (String id : new String[]{"r", "g", "b"}) m.get(id).visible = () -> m.get("color").index() == 1;
-        return m;
-    }
-
-    private static Module add(String category, String name, boolean on, String ru, String en) {
-        Module m = new Module(category, name, on, ru, en);
-        ALL.add(m);
-        return m;
+        return add("Visuals", "TargetESP", true, "Подсветка текущей цели", "Highlights current target")
+                .mode("mode", "Режим", "Mode", 0, new String[]{"Кольцо", "Души", "Ромб"}, new String[]{"Ring", "Souls", "Diamond"})
+                .slider("speed", "Скорость", "Speed", 1.5f, 0, 5, 0.1f)
+                .slider("size", "Размер %", "Size %", 100, 30, 200, 1)
+                .mode("color", "Цвет", "Color", 0, new String[]{"Тема", "Кастом"}, new String[]{"Theme", "Custom"})
+                .slider("r", "R", "R", 255, 0, 255, 1).slider("g", "G", "G", 100, 0, 255, 1).slider("b", "B", "B", 255, 0, 255, 1);
     }
 
     private static Module hud(String name, String ru, String en) {
-        return add("Hud", name, true, ru, en).slider("size", "Размер %", "Size %", 100, 70, 150);
+        return add("Hud", name, true, ru, en).slider("size", "Размер %", "Size %", 100, 70, 150, 1);
+    }
+
+    private static Module add(String category, String name, boolean enabled, String ru, String en) {
+        Module m = new Module(category, name, enabled, ru, en);
+        ALL.add(m);
+        return m;
     }
 }
