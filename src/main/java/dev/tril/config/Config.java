@@ -3,6 +3,7 @@ package dev.tril.config;
 import com.google.gson.Gson;
 import dev.tril.modules.Module;
 import dev.tril.modules.Modules;
+import dev.tril.modules.Setting;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
@@ -28,6 +29,8 @@ public final class Config {
         public java.util.Set<String> friends = new java.util.HashSet<>();
         public String clientId = "";
         public String account = "";
+        /** Vanilla shadow option before Optimization turned it off. */
+        public Boolean shadowsBefore;
     }
 
     public static int from() { return THEMES[data.theme][0]; }
@@ -45,14 +48,18 @@ public final class Config {
         data.theme = Math.floorMod(data.theme, THEMES.length);
         for (Module m : Modules.ALL) {
             m.enabled = data.modules.getOrDefault(m.name, m.enabled);
-            m.value = data.values.getOrDefault(m.name, m.value);
+            for (Setting s : m.settings) {
+                Float saved = data.values.get(m.name + "." + s.id);
+                if (saved == null && s.id.equals("main")) saved = data.values.get(m.name); // 1.0.0 format
+                if (saved != null) s.set(saved);
+            }
         }
     }
 
     public static void save() {
         for (Module m : Modules.ALL) {
             data.modules.put(m.name, m.enabled);
-            data.values.put(m.name, m.value);
+            for (Setting s : m.settings) data.values.put(m.name + "." + s.id, s.value);
         }
         try {
             Files.writeString(FILE, new Gson().toJson(data));

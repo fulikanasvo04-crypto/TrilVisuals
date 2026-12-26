@@ -3,9 +3,10 @@ package dev.tril.ui;
 import dev.tril.config.Config;
 import dev.tril.modules.Module;
 import dev.tril.modules.Modules;
+import dev.tril.modules.Setting;
 import dev.tril.render.Canvas;
 import dev.tril.render.Spring;
-import java.util.Locale;
+import org.lwjgl.glfw.GLFW;
 
 final class ClickGui {
     private static final float W = 156, ROW = 24;
@@ -13,23 +14,25 @@ final class ClickGui {
     private static final boolean[] collapsed = new boolean[3];
     private static final String[] ICONS = {"eye", "tool", "layout"};
     private static final TextField search = new TextField(24, null);
-    private static Module draggedMod;
-    private static Module.Setting draggedSet;
+    private static Setting dragged, binding;
+    private static final float[] scroll = new float[3], scrollLimit = new float[3], columnX = new float[3];
 
     static void close() {
         appear.value = appear.target = 0;
-        draggedMod = null;
-        draggedSet = null;
+        dragged = binding = null;
     }
 
-    private static float settingHeight(Module.Setting s) {
-        return s.type == Module.SettingType.SLIDER ? 28f : 22f;
+    static void scroll(float amount) {
+        for (int i = 0; i < 3; i++)
+            if (Input.x >= columnX[i] && Input.x < columnX[i] + W)
+                scroll[i] = Math.clamp(scroll[i] - amount * 24, 0, scrollLimit[i]);
     }
 
-    private static float totalSettingsHeight(Module m) {
-        float h = 0;
-        for (Module.Setting s : m.settings) h += settingHeight(s);
-        return h > 0 ? h + 4 : 0;
+    static boolean key(int key) {
+        if (binding == null) return false;
+        binding.value = key == GLFW.GLFW_KEY_ESCAPE || key == GLFW.GLFW_KEY_DELETE ? 0 : key;
+        binding = null;
+        return true;
     }
 
     static void draw(Canvas c, float dt) {
@@ -40,18 +43,19 @@ final class ClickGui {
         float x = (c.width - 3 * (W + 12) + 12) / 2;
         float top = 48 + (1 - a) * 24;
         Module hovered = null;
-        if (!Input.left) {
-            draggedMod = null;
-            draggedSet = null;
-        }
+        if (!Input.left) dragged = null;
         String query = search.text.toString().toLowerCase();
 
         for (int i = 0; i < Modules.CATEGORIES.size(); i++, x += W + 12) {
             String category = Modules.CATEGORIES.get(i);
             var shown = Modules.ALL.stream().filter(m -> m.category.equals(category) && m.name.toLowerCase().contains(query)).toList();
-            float height = 38;
-            if (!collapsed[i]) for (Module m : shown) height += ROW + m.open.value * totalSettingsHeight(m);
-            c.panel(x, top, W, height + 6);
+            float content = 0;
+            if (!collapsed[i]) for (Module m : shown) content += ROW + m.open.value * settingsHeight(m);
+            float view = Math.min(content, c.height - 48 - 38 - 100);
+            scrollLimit[i] = Math.max(0, content - view);
+            scroll[i] = Math.min(scroll[i], scrollLimit[i]);
+            columnX[i] = x;
+            c.panel(x, top, W, 44 + view);
             c.icon(ICONS[i], x + 12, top + 12, 14, Config.to());
             c.text(category, x + 34, top + 19, 13, true, Canvas.TEXT);
             long active = Modules.ALL.stream().filter(m -> m.category.equals(category) && m.enabled).count();
@@ -62,9 +66,11 @@ final class ClickGui {
             if (Input.leftClick && Input.over(x, top, W, 36)) collapsed[i] = !collapsed[i];
             if (collapsed[i]) continue;
 
-            float y = top + 38;
+            float clipTop = top + 38, y = clipTop - scroll[i];
+            c.clip(x, clipTop, W, view);
             for (Module m : shown) {
-                boolean over = Input.over(x + 6, y, W - 12, ROW - 2);
+                boolean inside = Input.y >= clipTop && Input.y < clipTop + view;
+                boolean over = inside && Input.over(x + 6, y, W - 12, ROW - 2);
                 if (over) {
                     hovered = m;
                     if (Input.leftClick) {
@@ -81,78 +87,91 @@ final class ClickGui {
                 c.gradient(x + 6, y, W - 12, ROW - 2, 7, Config.from(), Config.to());
                 c.alpha(a);
                 c.text(m.name, x + 15, y + 11.5f, 11.5f, false, m.enabled ? 0xFFFFFFFF : Canvas.MUTED);
-                if (!m.settings.isEmpty()) {
-                    c.text(m.expanded ? "-" : "+", x + W - 18, y + 11.5f, 11f, true, m.enabled ? 0xFFFFFFFF : Canvas.MUTED);
-                }
                 y += ROW;
-
-                float fullH = totalSettingsHeight(m);
-                if (fullH > 0 && open > 0.01f) {
-                    c.alpha(a * open);
-                    float sy = y + 2;
-                    float sx = x + 14, sw = W - 28;
-                    for (Module.Setting s : m.settings) {
-                        float sh = settingHeight(s);
-                        if (sy - y > fullH * open) break;
-                        String label = Text.t(s.ru, s.en);
-
-                        if (s.type == Module.SettingType.SLIDER) {
-                            if (Input.leftClick && m.expanded && Input.over(sx, sy + 9, sw, 16)) {
-                                draggedMod = m;
-                                draggedSet = s;
-                            }
-                            if (draggedMod == m && draggedSet == s) {
-                                float raw = s.min + Math.clamp((Input.x - sx) / sw, 0, 1) * (s.max - s.min);
-                                m.setValue(s, raw);
-                            }
-                            float t = Math.clamp((s.value - s.min) / (s.max - s.min), 0, 1);
-                            String valStr = s.step < 1f ? String.format(Locale.US, "%.2f", s.value) : Integer.toString(Math.round(s.value));
-                            c.text(label + ": " + valStr, sx, sy + 7, 10, false, Canvas.TEXT);
-                            c.rect(sx, sy + 17, sw, 4, 2, Canvas.OUTLINE);
-                            c.gradient(sx, sy + 17, Math.max(4, sw * t), 4, 2, Config.from(), Config.to());
-                        } else if (s.type == Module.SettingType.BOOLEAN) {
-                            boolean on = s.value >= 0.5f;
-                            if (Input.leftClick && m.expanded && Input.over(sx - 2, sy, sw + 4, sh)) {
-                                m.setValue(s, on ? 0f : 1f);
-                                on = !on;
-                            }
-                            c.text(label, sx, sy + 10, 10, false, on ? Canvas.TEXT : Canvas.MUTED);
-                            float bx = sx + sw - 12, by = sy + 4;
-                            c.rect(bx, by, 12, 12, 4, Canvas.OUTLINE);
-                            if (on) c.gradient(bx + 2, by + 2, 8, 8, 3, Config.from(), Config.to());
-                        } else if (s.type == Module.SettingType.MODE) {
-                            int idx = Math.clamp(Math.round(s.value), 0, s.modesRu.length - 1);
-                            if (Input.leftClick && m.expanded && Input.over(sx - 2, sy, sw + 4, sh)) {
-                                int next = (idx + 1) % s.modesRu.length;
-                                m.setValue(s, next);
-                                idx = next;
-                            }
-                            String modeName = Text.t(s.modesRu[idx], s.modesEn[idx]);
-                            c.text(label, sx, sy + 10, 10, false, Canvas.MUTED);
-                            float mw = c.textWidth(modeName, 10, true);
-                            c.text(modeName, sx + sw - mw, sy + 10, 10, true, Config.to());
-                        } else if (s.type == Module.SettingType.COLOR) {
-                            int idx = Math.round(s.value);
-                            if (Input.leftClick && m.expanded && Input.over(sx - 2, sy, sw + 4, sh)) {
-                                int next = (idx + 1) % (Module.PALETTE.length + 1);
-                                m.setValue(s, next);
-                                idx = next;
-                            }
-                            String cName = idx == 0 ? Text.t("Тема", "Theme") : ("#" + idx);
-                            c.text(label + ": " + cName, sx, sy + 10, 10, false, Canvas.TEXT);
-                            float px = sx + sw - 14, py = sy + 4;
-                            if (idx == 0) c.gradient(px, py, 14, 12, 4, Config.from(), Config.to());
-                            else c.rect(px, py, 14, 12, 4, Module.PALETTE[idx - 1]);
+                if (open > 0.01f) {
+                    float full = settingsHeight(m), shownHeight = open * full;
+                    float from = Math.max(y, clipTop), to = Math.min(y + shownHeight, clipTop + view);
+                    if (to > from) {
+                        c.clip(x, from, W, to - from);
+                        c.alpha(a * open);
+                        float sy = y;
+                        for (Setting s : m.settings) {
+                            if (!s.visible.getAsBoolean()) continue;
+                            boolean live = m.expanded && Input.y >= from && Input.y < to;
+                            setting(c, s, x + 14, sy, W - 28, live);
+                            sy += height(s);
                         }
-                        sy += sh;
+                        c.alpha(a);
+                        c.clip(x, clipTop, W, view);
                     }
-                    c.alpha(a);
+                    y += shownHeight;
                 }
-                y += open * fullH;
+            }
+            c.unclip();
+            if (scrollLimit[i] > 0) {
+                float bar = view * view / content;
+                c.rect(x + W - 4, clipTop + (view - bar) * scroll[i] / scrollLimit[i], 2, bar, 1, Config.to());
             }
         }
         bottom(c, hovered);
         c.alpha(1);
+    }
+
+    private static float height(Setting s) {
+        return switch (s.type) {
+            case TOGGLE -> 20;
+            case SLIDER -> 27;
+            case MODE, KEY -> 34;
+        };
+    }
+
+    private static float settingsHeight(Module m) {
+        float total = 0;
+        for (Setting s : m.settings) if (s.visible.getAsBoolean()) total += height(s);
+        return total + (total > 0 ? 4 : 0);
+    }
+
+    private static void setting(Canvas c, Setting s, float x, float y, float w, boolean live) {
+        String label = Text.t(s.ru, s.en);
+        switch (s.type) {
+            case SLIDER -> {
+                if (live && Input.leftClick && Input.over(x, y + 10, w, 16)) dragged = s;
+                if (dragged == s) s.set(s.min + Math.clamp((Input.x - x) / w, 0, 1) * (s.max - s.min));
+                String value = s.step < 1 ? String.format("%.2f", s.value) : Integer.toString(Math.round(s.value));
+                c.text(label + ": " + value, x, y + 7, 10, false, Canvas.TEXT);
+                c.rect(x, y + 17, w, 4, 2, Canvas.OUTLINE);
+                c.gradient(x, y + 17, Math.max(4, w * (s.value - s.min) / (s.max - s.min)), 4, 2, Config.from(), Config.to());
+            }
+            case TOGGLE -> {
+                if (live && Input.leftClick && Input.over(x, y, w, 18)) s.value = s.on() ? 0 : 1;
+                c.text(label, x, y + 10, 9.5f, false, Canvas.TEXT);
+                c.rect(x + w - 12, y + 4, 12, 12, 3, Canvas.OUTLINE);
+                if (s.on()) {
+                    c.gradient(x + w - 12, y + 4, 12, 12, 3, Config.from(), Config.to());
+                    c.icon("check", x + w - 10.5f, y + 5.5f, 9, 0xFFFFFFFF);
+                }
+            }
+            case MODE, KEY -> {
+                c.text(label, x, y + 7, 10, false, Canvas.MUTED);
+                c.rect(x, y + 14, w, 17, 5, Canvas.OUTLINE);
+                boolean hit = live && Input.leftClick && Input.over(x, y + 14, w, 17);
+                String value;
+                if (s.type == Setting.Type.MODE) {
+                    if (hit) s.value = (s.index() + 1) % s.ruModes.length;
+                    value = Text.t(s.ruModes[s.index()], s.enModes[s.index()]);
+                } else {
+                    if (hit) binding = s;
+                    value = binding == s ? Text.t("Нажмите клавишу…", "Press a key…") : keyName(s.index());
+                }
+                c.centered(value, x + w / 2, y + 23, 10, true, Canvas.TEXT);
+            }
+        }
+    }
+
+    private static String keyName(int key) {
+        if (key == 0) return Text.t("Не назначена", "None");
+        String name = GLFW.glfwGetKeyName(key, 0);
+        return name != null ? name.toUpperCase() : "KEY " + key;
     }
 
     private static void bottom(Canvas c, Module hovered) {

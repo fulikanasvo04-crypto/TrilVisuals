@@ -13,7 +13,7 @@ public abstract class UiScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
-        return TextField.key(event.key()) || super.keyPressed(event);
+        return ClickGui.key(event.key()) || TextField.key(event.key()) || super.keyPressed(event);
     }
 
     @Override

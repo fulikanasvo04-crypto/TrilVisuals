@@ -48,6 +48,50 @@ public final class Canvas {
     }
 
     private float tx, ty, ts = 1;
+    private int snapshotTexture, snapshotFbo, snapshotImage, snapshotWidth, snapshotHeight;
+    private boolean snapshotRequested;
+
+    /** Keep a copy of the game frame, taken before the overlay draws, for stamp(). */
+    public void snapshotNextFrame() { snapshotRequested = true; }
+
+    private void snapshot(int w, int h) {
+        if (w != snapshotWidth || h != snapshotHeight) {
+            if (snapshotImage != 0) {
+                nvgDeleteImage(vg, snapshotImage);
+                glDeleteFramebuffers(snapshotFbo);
+                glDeleteTextures(snapshotTexture);
+            }
+            snapshotWidth = w;
+            snapshotHeight = h;
+            snapshotTexture = glGenTextures();
+            glBindTexture(GL_TEXTURE_2D, snapshotTexture);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, 0L);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            snapshotFbo = glGenFramebuffers();
+            glBindFramebuffer(GL_FRAMEBUFFER, snapshotFbo);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, snapshotTexture, 0);
+            snapshotImage = nvglCreateImageFromHandle(vg, snapshotTexture, w, h, NVG_IMAGE_FLIPY | NVG_IMAGE_NODELETE);
+        }
+        glDisable(GL_SCISSOR_TEST);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, snapshotFbo);
+        glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    }
+
+    /** Copies a square of the snapshot to another place; all values are absolute overlay units. */
+    public void stamp(float sx, float sy, float sourceSize, float dx, float dy, float size, float radius) {
+        if (snapshotImage == 0) return;
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            float k = size / sourceSize;
+            NVGPaint p = nvgImagePattern(vg, dx - sx * k, dy - sy * k, width * k, height * k, 0, snapshotImage, 1, NVGPaint.malloc(s));
+            nvgBeginPath(vg);
+            nvgRoundedRect(vg, dx, dy, size, size, radius);
+            nvgFillPaint(vg, p);
+            nvgFill(vg);
+        }
+    }
 
     /** background (optional) is drawn first, so panels in ui blur it too. */
     public void frame(int fbWidth, int fbHeight, float scale, Runnable background, Runnable ui) {
@@ -58,6 +102,8 @@ public final class Canvas {
                 if (blurImage != 0) nvgDeleteImage(vg, blurImage);
                 blurImage = nvglCreateImageFromHandle(vg, blur.texture(), blur.width, blur.height, NVG_IMAGE_FLIPY | NVG_IMAGE_NODELETE);
             }
+            if (snapshotRequested) snapshot(fbWidth, fbHeight);
+            snapshotRequested = false;
             if (background != null) {
                 glBindFramebuffer(GL_FRAMEBUFFER, 0);
                 glViewport(0, 0, fbWidth, fbHeight);
@@ -239,6 +285,38 @@ public final class Canvas {
                 nvgFill(vg);
             }
         }
+    }
+
+    public void clip(float x, float y, float w, float h) { nvgScissor(vg, x, y, w, h); }
+
+    public void unclip() { nvgResetScissor(vg); }
+
+    /** Four rounded corner brackets of a rotated square, with a neon bloom made of layered strokes. */
+    public void diamond(float cx, float cy, float half, float angle, int argb) {
+        nvgSave(vg);
+        nvgTranslate(vg, cx, cy);
+        nvgRotate(vg, angle);
+        float arm = half * 0.55f, round = half * 0.22f;
+        float[][] passes = {{14, 0.07f}, {10, 0.11f}, {7, 0.18f}, {4.5f, 0.45f}, {2.6f, 1}, {1, 1}};
+        for (int i = 0; i < passes.length; i++) {
+            int rgb = i == passes.length - 1 ? 0xFFFFFF : argb & 0xFFFFFF; // white hot core
+            try (MemoryStack s = MemoryStack.stackPush()) {
+                nvgBeginPath(vg);
+                for (int corner = 0; corner < 4; corner++) {
+                    nvgSave(vg);
+                    nvgRotate(vg, (float) (corner * Math.PI / 2));
+                    nvgMoveTo(vg, half - arm, -half);
+                    nvgArcTo(vg, half, -half, half, -half + arm, round);
+                    nvgLineTo(vg, half, -half + arm);
+                    nvgRestore(vg);
+                }
+                nvgStrokeWidth(vg, passes[i][0]);
+                nvgStrokeColor(vg, color((int) (passes[i][1] * 255) << 24 | rgb, NVGColor.malloc(s)));
+                nvgLineCap(vg, NVG_ROUND);
+                nvgStroke(vg);
+            }
+        }
+        nvgRestore(vg);
     }
 
     /** Vector icons on a 16x16 grid. */
