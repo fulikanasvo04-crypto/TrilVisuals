@@ -48,6 +48,7 @@ public final class Modules {
     public static final Module ARMOR = hud("Armor", "Прочность брони", "Armor durability");
     public static final Module INFO = hud("Info", "Координаты и скорость", "Coordinates and speed");
     public static final Module NOTIFY = hud("Notifications", "Уведомления о событиях", "Event notifications");
+    public static final Module KEYCAPS = hud("KeyCaps", "Отображение нажатых клавиш", "Pressed keys overlay");
 
     private static Module esp() {
         return add("Visuals", "TargetESP", true, "Подсветка текущей цели", "Highlights current target")
@@ -68,4 +69,3 @@ public final class Modules {
         return m;
     }
 }
-
