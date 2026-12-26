@@ -267,7 +267,9 @@ public final class Canvas {
     }
 
     /** Wraps a game GL texture; the game keeps ownership. */
-    public int wrapTexture(int glId, int w, int h) {
+    public int wrapTexture(int glId, int w, int h) {glBindTexture(GL_TEXTURE_2D, glId);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         return nvglCreateImageFromHandle(vg, glId, w, h, NVG_IMAGE_NEAREST | NVG_IMAGE_NODELETE);
     }
 
