@@ -174,11 +174,15 @@ public final class Hud {
         widget(c, Modules.TARGET_HUD, c.width / 2 + 24, c.height / 2 + 20, 180, 62, dt, editable, () -> {
             c.alpha(show);
             c.panel(0, 0, 180, 62);
-            c.gradient(8, 8, 46, 46, 8, Config.from(), Config.to());
+            float hurt = t.hurtTime > 0 ? Math.min(1f, t.hurtTime / 8f) : 0f;
+            int rCol = ((int) (255 * hurt) << 24) | 0xFF2020;
+            if (hurt > 0.05f) c.glow(31, 31, 32, ((int) (130 * hurt) << 24) | 0xFF1E1E);
+            c.gradient(8, 8, 46, 46, 8, hurt > 0.1f ? rCol : Config.from(), hurt > 0.1f ? 0xFFFF5252 : Config.to());
             int image = face(c, mc, t);
             String name = t.getName().getString();
             if (image != 0) c.face(image, 10, 10, 42);
             else c.centered(name.substring(0, Math.min(1, name.length())), 31, 32, 20, true, 0xFFFFFFFF);
+            if (hurt > 0.05f) c.rect(10, 10, 42, 42, 5, ((int) (145 * hurt) << 24) | 0xFF1818);
             String value = String.format("%.1f", t.getHealth());
             float vw = c.textWidth(value, 12, true);
             String cut = name;
