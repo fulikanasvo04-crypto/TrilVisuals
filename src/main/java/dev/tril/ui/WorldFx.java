@@ -9,29 +9,23 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 
-/** World effects projected to the screen and drawn in 2D. */
 final class WorldFx {
     private static Vec3 eye;
-    private static double[] forward, right, up;
+    private static double[] fwd, rgt, up;
     private static float focal, cx, cy;
     private static double spin;
     private static long spinTime;
 
     static void overlay(Canvas c, Minecraft mc, float dt) {
-        Camera camera = mc.gameRenderer.mainCamera();
-        eye = camera.position();
-        double yaw = Math.toRadians(camera.yRot()), pitch = Math.toRadians(camera.xRot());
-        forward = new double[]{-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)};
-        right = new double[]{-Math.cos(yaw), 0, -Math.sin(yaw)};
-        up = new double[]{
-                right[1] * forward[2] - right[2] * forward[1],
-                right[2] * forward[0] - right[0] * forward[2],
-                right[0] * forward[1] - right[1] * forward[0]
-        };
-        cx = c.width / 2;
-        cy = c.height / 2;
+        Camera cam = mc.gameRenderer.mainCamera();
+        eye = cam.position();
+        double y = Math.toRadians(cam.yRot()), p = Math.toRadians(cam.xRot());
+        fwd = new double[]{-Math.sin(y) * Math.cos(p), -Math.sin(p), Math.cos(y) * Math.cos(p)};
+        rgt = new double[]{-Math.cos(y), 0, -Math.sin(y)};
+        up = new double[]{rgt[1]*fwd[2]-rgt[2]*fwd[1], rgt[2]*fwd[0]-rgt[0]*fwd[2], rgt[0]*fwd[1]-rgt[1]*fwd[0]};
+        cx = c.width / 2; cy = c.height / 2;
         focal = (float) (cy / Math.tan(Math.toRadians(Game.fov) / 2));
-        float partial = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
+        float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
         double time = (System.currentTimeMillis() % 1_000_000) / 1000.0;
 
         if (Modules.JUMP_CIRCLE.enabled) {
@@ -41,59 +35,38 @@ final class WorldFx {
                 if (age < 1) circle(c, w.at(), 0.3 + 1.4 * (1 - (1 - age) * (1 - age)), 3, fade(Config.to(), 1 - age));
             }
         }
-
         if (Modules.TRAIL.enabled) {
-            Vec3 last = null;
-            int i = 0, size = Game.trail.size();
-            for (Vec3 point : Game.trail) {
-                if (last != null) segment(c, last, point, 4f * i / size + 1, fade(Config.from(), (float) i / size));
-                last = point;
-                i++;
+            Vec3 last = null; int i = 0, sz = Game.trail.size();
+            for (Vec3 pt3 : Game.trail) {
+                if (last != null) segment(c, last, pt3, 4f * i / sz + 1, fade(Config.from(), (float) i / sz));
+                last = pt3; i++;
             }
         }
-
         if (Modules.LUME.enabled && mc.player != null) {
             var pm = Modules.LUME;
             var ms = pm.get("mode") != null ? pm.get("mode") : pm.get("spawn");
-            int mode = ms != null ? ms.index() : 0;
-            int count = (int) pm.v();
-            double speed = mc.player.getDeltaMovement().horizontalDistance();
-
-            if ((mode == 1 && speed > 0.005) || mode == 2) {
-                Vec3 base = mc.player.getPosition(partial);
-                for (int i = 0; i < count; i++) {
-                    double angle = i * 2.399 + time * 0.45;
-                    double radius = 1.0 + (i % 5) * 0.42;
-                    double py = 0.35 + (i % 4) * 0.48 + Math.sin(time * 2.2 + i) * 0.25;
-                    float[] s = project(base.add(Math.cos(angle) * radius, py, Math.sin(angle) * radius));
-                    if (s != null) {
-                        c.glow(s[0], s[1], Math.clamp(focal * 0.09f / s[2], 3f, 20f), fade(i % 2 == 0 ? Config.from() : Config.to(), 0.9f));
-                    }
+            int mode = ms != null ? ms.index() : 0, cnt = (int) pm.v();
+            if ((mode == 1 && mc.player.getDeltaMovement().horizontalDistance() > 0.005) || mode == 2) {
+                Vec3 base = mc.player.getPosition(pt);
+                for (int i = 0; i < cnt; i++) {
+                    double a = i * 2.399 + time * 0.45, r = 1.0 + (i % 5) * 0.42;
+                    float[] s = project(base.add(Math.cos(a) * r, 0.35 + (i % 4) * 0.48 + Math.sin(time * 2.2 + i) * 0.25, Math.sin(a) * r));
+                    if (s != null) c.glow(s[0], s[1], Math.clamp(focal * 0.09f / s[2], 3f, 20f), fade(i % 2 == 0 ? Config.from() : Config.to(), 0.9f));
                 }
             }
-
             LivingEntity ht = Game.target(mc);
             float ha = (System.currentTimeMillis() - Game.lastHit) / 1000f;
             if ((mode == 0 || mode == 2) && ht != null && ha >= 0 && ha < 1.2f) {
-                Vec3 tb = ht.getPosition(partial).add(0, ht.getBbHeight() * 0.5, 0);
-                float fadeOut = 1f - (ha / 1.2f);
-                for (int i = 0; i < count; i++) {
-                    double angle = i * 2.399 + ha * 3.0;
-                    double expand = 0.35 + ha * (1.25 + (i % 4) * 0.25);
-                    double dy = Math.sin(i * 1.7 + ha * 3.5) * (0.45 + ha * 0.55);
-                    float[] s = project(tb.add(Math.cos(angle) * expand, dy, Math.sin(angle) * expand));
-                    if (s != null) {
-                        c.glow(s[0], s[1], Math.clamp(focal * 0.10f / s[2], 3.5f, 22f), fade(i % 2 == 0 ? Config.from() : Config.to(), 0.95f * fadeOut));
-                    }
+                Vec3 tb = ht.getPosition(pt).add(0, ht.getBbHeight() * 0.5, 0);
+                for (int i = 0; i < cnt; i++) {
+                    double a = i * 2.399 + ha * 3.0, ex = 0.35 + ha * (1.25 + (i % 4) * 0.25);
+                    float[] s = project(tb.add(Math.cos(a) * ex, Math.sin(i * 1.7 + ha * 3.5) * (0.45 + ha * 0.55), Math.sin(a) * ex));
+                    if (s != null) c.glow(s[0], s[1], Math.clamp(focal * 0.10f / s[2], 3.5f, 22f), fade(i % 2 == 0 ? Config.from() : Config.to(), 0.95f * (1f - ha / 1.2f)));
                 }
             }
         }
-
         LivingEntity target = Game.target(mc);
-        if (Modules.TARGET_ESP.enabled && target != null && mc.player.hasLineOfSight(target)) {
-            esp(c, target, partial);
-        }
-
+        if (Modules.TARGET_ESP.enabled && target != null && mc.player.hasLineOfSight(target)) esp(c, target, pt);
         float since = (System.currentTimeMillis() - Game.lastHit) / 300f;
         if (Modules.HIT_MARKER.enabled && since < 1) {
             float near = 4 + since * 3, far = near + 6;
@@ -102,98 +75,97 @@ final class WorldFx {
                 c.line(2, fade(0xFFFFFF, 1 - since), cx + sx * near, cy + sy * near, cx + sx * far, cy + sy * far);
             }
         }
-
         if (Modules.CROSSHAIR.enabled && mc.options.getCameraType().isFirstPerson()) {
             float n = Modules.CROSSHAIR.v();
-            c.line(1.6f, Config.to(), cx - n - 3, cy, cx - 3, cy);
-            c.line(1.6f, Config.to(), cx + 3, cy, cx + n + 3, cy);
-            c.line(1.6f, Config.to(), cx, cy - n - 3, cx, cy - 3);
-            c.line(1.6f, Config.to(), cx, cy + 3, cx, cy + n + 3);
+            c.line(1.6f, Config.to(), cx - n - 3, cy, cx - 3, cy); c.line(1.6f, Config.to(), cx + 3, cy, cx + n + 3, cy);
+            c.line(1.6f, Config.to(), cx, cy - n - 3, cx, cy - 3); c.line(1.6f, Config.to(), cx, cy + 3, cx, cy + n + 3);
         }
     }
-
-    private static void esp(Canvas c, LivingEntity target, float partial) {
+    private static void esp(Canvas c, LivingEntity target, float pt) {
         var m = Modules.TARGET_ESP;
         long now = System.nanoTime();
         spin += Math.min((now - spinTime) / 1.0e9, 0.05) * m.get("speed").value;
         spinTime = now;
         float sc = m.get("size").value / 100f;
-        int col = m.get("color").index() == 0 ? Config.to()
-                : 0xFF000000 | m.get("r").index() << 16 | m.get("g").index() << 8 | m.get("b").index();
-        Vec3 base = target.getPosition(partial);
-        double h = target.getBbHeight(), rad = target.getBbWidth() * 0.9 * sc;
-
+        boolean theme = m.get("color").index() == 0;
+        int col1 = theme ? Config.from() : (0xFF000000 | (int) m.get("r").value << 16 | (int) m.get("g").value << 8 | (int) m.get("b").value);
+        int col2 = theme ? Config.to() : col1;
+        float hitAge = (System.currentTimeMillis() - Game.lastHit) / 600f, hurt = (hitAge >= 0 && hitAge < 1f) ? (1f - hitAge) : 0f;
+        if (hurt > 0) { col1 = lerp(col1, 0xFFFF1A35, hurt); col2 = lerp(col2, 0xFFFF1A35, hurt); }
+        Vec3 base = target.getPosition(pt);
+        double h = target.getBbHeight(), rad = target.getBbWidth() * 0.85 * sc;
         switch (m.get("mode").index()) {
-            case 0 -> circle(c, base.add(0, h * (0.5 + 0.45 * Math.sin(spin * 1.6)), 0), rad, 2.5f, col);
+            case 0 -> {
+                double wave = 0.5 + 0.46 * Math.sin(spin * 2.2), dir = Math.cos(spin * 2.2);
+                for (int l = 6; l >= 0; l--) {
+                    double yPos = Math.clamp(h * wave - dir * l * 0.045 * h, 0.05, h - 0.05);
+                    circle(c, base.add(0, yPos, 0), rad, l == 0 ? 2.6f : 1.8f, fade(lerp(col1, col2, (float) (yPos / h)), l == 0 ? 0.98f : 0.35f * (1f - l / 7f)));
+                }
+                Vec3 mc3 = base.add(0, h * wave, 0);
+                for (int i = 0; i < 24; i++) {
+                    double a = i * Math.PI / 12 + spin * 1.5;
+                    float[] s = project(mc3.add(Math.cos(a) * rad, 0, Math.sin(a) * rad));
+                    if (s != null) c.glow(s[0], s[1], Math.clamp(focal * 0.055f * sc / s[2], 2f, 14f), fade(lerp(col1, col2, (float) ((Math.sin(a) + 1) * 0.5)), 0.55f));
+                }
+            }
             case 1 -> {
                 for (int soul = 0; soul < 3; soul++) {
-                    for (int t = 0; t < 10; t++) {
-                        double a = spin * 2 + soul * Math.PI * 2 / 3 - t * 0.13;
-                        float[] s = project(base.add(Math.cos(a) * rad, h * 0.5 + Math.sin(a * 1.5 + soul) * h * 0.3, Math.sin(a) * rad));
-                        if (s != null) c.glow(s[0], s[1], Math.clamp(focal * 0.09f * sc / s[2], 2, 30) * (1 - t / 12f), fade(col, 1 - t / 10f));
+                    int sCol = soul % 2 == 0 ? col1 : col2;
+                    for (int t = 14; t >= 0; t--) {
+                        double a = spin * 2.4 + soul * Math.PI * 2 / 3 - t * 0.11;
+                        float[] s = project(base.add(Math.cos(a) * rad, h * 0.5 + Math.sin(a * 1.6 + soul * 2.1) * h * 0.34, Math.sin(a) * rad));
+                        if (s != null) {
+                            float k = 1f - t / 15f, rg = Math.clamp(focal * 0.11f * sc / s[2], 2.5f, 34f) * (0.35f + 0.65f * k);
+                            c.glow(s[0], s[1], rg, fade(sCol, 0.85f * k * k));
+                            if (t == 0) c.glow(s[0], s[1], rg * 0.42f, fade(0xFFFFFFFF, 0.95f));
+                        }
                     }
                 }
             }
             default -> {
-                float[] s = project(base.add(0, h * 0.5, 0));
+                float[] s = project(base.add(0, h * 0.52, 0));
                 if (s != null) {
-                    float sz = Math.clamp(focal * (float) h * 0.32f / s[2], 14, 130) * sc;
-                    float rot = (float) (Math.PI / 4 + spin);
-                    float arm = sz * 0.46f;
-                    float st = Math.max(2.2f, sz * 0.07f);
-                    float gr = Math.max(6f, sz * 0.22f);
+                    float sz = Math.clamp(focal * (float) h * 0.31f / s[2], 16, 135) * sc * (1f + hurt * 0.18f);
+                    float rot = (float) (Math.PI / 4 + spin), arm = sz * 0.48f, st = Math.max(2.4f, sz * 0.072f), gr = Math.max(7f, sz * 0.24f);
                     float cs = (float) Math.cos(rot), sn = (float) Math.sin(rot);
-
-                    for (float[] k : new float[][]{{-sz, -sz, 1, 0, 0, 1}, {sz, -sz, -1, 0, 0, 1}, {sz, sz, -1, 0, 0, -1}, {-sz, sz, 1, 0, 0, -1}}) {
-                        float lx = k[0], ly = k[1];
-                        float ex1 = lx + k[2] * arm, ey1 = ly + k[3] * arm;
-                        float ex2 = lx + k[4] * arm, ey2 = ly + k[5] * arm;
-
+                    float[][] corners = {{-sz,-sz,1,0,0,1},{sz,-sz,-1,0,0,1},{sz,sz,-1,0,0,-1},{-sz,sz,1,0,0,-1}};
+                    for (int idx = 0; idx < 4; idx++) {
+                        float[] k = corners[idx]; int cc = lerp(col1, col2, idx / 3f);
+                        float lx = k[0], ly = k[1], ex1 = lx + k[2] * arm, ey1 = ly + k[3] * arm, ex2 = lx + k[4] * arm, ey2 = ly + k[5] * arm;
                         float px = s[0] + lx * cs - ly * sn, py = s[1] + lx * sn + ly * cs;
                         float p1x = s[0] + ex1 * cs - ey1 * sn, p1y = s[1] + ex1 * sn + ey1 * cs;
                         float p2x = s[0] + ex2 * cs - ey2 * sn, p2y = s[1] + ex2 * sn + ey2 * cs;
-
-                        c.glow(px, py, gr, fade(col, 0.38f));
-                        c.glow((px + p1x) * 0.5f, (py + p1y) * 0.5f, gr * 0.85f, fade(col, 0.28f));
-                        c.glow((px + p2x) * 0.5f, (py + p2y) * 0.5f, gr * 0.85f, fade(col, 0.28f));
-
-                        c.line(st * 2.2f, fade(col, 0.25f), px, py, p1x, p1y);
-                        c.line(st * 2.2f, fade(col, 0.25f), px, py, p2x, p2y);
-                        c.line(st, fade(col, 0.98f), px, py, p1x, p1y);
-                        c.line(st, fade(col, 0.98f), px, py, p2x, p2y);
+                        c.glow(px, py, gr, fade(cc, 0.42f)); c.glow((px+p1x)*0.5f, (py+p1y)*0.5f, gr*0.85f, fade(cc, 0.30f)); c.glow((px+p2x)*0.5f, (py+p2y)*0.5f, gr*0.85f, fade(cc, 0.30f));
+                        c.glow(p1x, p1y, gr*0.65f, fade(cc, 0.25f)); c.glow(p2x, p2y, gr*0.65f, fade(cc, 0.25f));
+                        c.line(st*2.4f, fade(cc, 0.24f), px, py, p1x, p1y); c.line(st*2.4f, fade(cc, 0.24f), px, py, p2x, p2y);
+                        c.line(st, fade(cc, 0.98f), px, py, p1x, p1y); c.line(st, fade(cc, 0.98f), px, py, p2x, p2y);
+                        c.glow(px, py, st*0.85f, fade(0xFFFFFFFF, 0.65f)); c.glow(p1x, p1y, st*0.75f, fade(cc, 0.9f)); c.glow(p2x, p2y, st*0.75f, fade(cc, 0.9f));
                     }
                 }
             }
         }
     }
 
-    private static int fade(int argb, float a) {
-        return (int) (Math.clamp(a, 0, 1) * 255) << 24 | argb & 0xFFFFFF;
+    private static int lerp(int c1, int c2, float t) {
+        t = Math.clamp(t, 0f, 1f);
+        int r = (int) (((c1 >> 16) & 0xFF) + (((c2 >> 16) & 0xFF) - ((c1 >> 16) & 0xFF)) * t);
+        int g = (int) (((c1 >> 8) & 0xFF) + (((c2 >> 8) & 0xFF) - ((c1 >> 8) & 0xFF)) * t);
+        int b = (int) ((c1 & 0xFF) + ((c2 & 0xFF) - (c1 & 0xFF)) * t);
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
+
+    private static int fade(int argb, float a) { return (int) (Math.clamp(a, 0, 1) * 255) << 24 | argb & 0xFFFFFF; }
 
     private static float[] project(Vec3 p) {
-        double x = p.x - eye.x, y = p.y - eye.y, z = p.z - eye.z;
-        double d = x * forward[0] + y * forward[1] + z * forward[2];
+        double x = p.x - eye.x, y = p.y - eye.y, z = p.z - eye.z, d = x * fwd[0] + y * fwd[1] + z * fwd[2];
         if (d < 0.15) return null;
-        return new float[]{
-                (float) (cx + (x * right[0] + y * right[1] + z * right[2]) / d * focal),
-                (float) (cy - (x * up[0] + y * up[1] + z * up[2]) / d * focal),
-                (float) d
-        };
+        return new float[]{(float) (cx + (x * rgt[0] + y * rgt[1] + z * rgt[2]) / d * focal), (float) (cy - (x * up[0] + y * up[1] + z * up[2]) / d * focal), (float) d};
     }
 
-    private static void segment(Canvas c, Vec3 a, Vec3 b, float w, int col) {
-        float[] s = project(a), e = project(b);
-        if (s != null && e != null) c.line(w, col, s[0], s[1], e[0], e[1]);
-    }
+    private static void segment(Canvas c, Vec3 a, Vec3 b, float w, int col) { float[] s = project(a), e = project(b); if (s != null && e != null) c.line(w, col, s[0], s[1], e[0], e[1]); }
 
     private static void circle(Canvas c, Vec3 ctr, double r, float w, int col) {
         Vec3 last = ctr.add(r, 0, 0);
-        for (int i = 1; i <= 40; i++) {
-            double a = i * Math.PI / 20;
-            Vec3 nxt = ctr.add(Math.cos(a) * r, 0, Math.sin(a) * r);
-            segment(c, last, nxt, w, col);
-            last = nxt;
-        }
+        for (int i = 1; i <= 48; i++) { double a = i * Math.PI / 24; Vec3 nxt = ctr.add(Math.cos(a) * r, 0, Math.sin(a) * r); segment(c, last, nxt, w, col); last = nxt; }
     }
 }
