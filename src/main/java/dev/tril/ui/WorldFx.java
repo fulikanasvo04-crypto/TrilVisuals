@@ -100,8 +100,10 @@ final class WorldFx {
         }
     }
 
-    private static void diamond(Canvas c, float x, float y, float size, double angle, int colorA, int colorB) {
-        float arm = size * 0.42f;
+        private static void diamond(Canvas c, float x, float y, float size, double angle, int colorA, int colorB) {
+        float arm = size * 0.62f;
+        float thick = Math.max(2.6f, size * 0.068f);
+
         for (int i = 0; i < 4; i++) {
             int color = (i % 2 == 0) ? colorA : colorB;
             double a = angle + i * (Math.PI / 2.0);
@@ -115,17 +117,21 @@ final class WorldFx {
             float p2x = vx + (float) Math.cos(a2) * arm;
             float p2y = vy + (float) Math.sin(a2) * arm;
 
-            // Внешнее мягкое неоновое свечение (Glow)
-            c.glow(vx, vy, size * 0.42f, fade(color, 0.22f));
-            c.line(8.0f, fade(color, 0.12f), p1x, p1y, vx, vy);
-            c.line(8.0f, fade(color, 0.12f), vx, vy, p2x, p2y);
-            c.line(4.5f, fade(color, 0.26f), p1x, p1y, vx, vy);
-            c.line(4.5f, fade(color, 0.26f), vx, vy, p2x, p2y);
+            c.line(thick * 4.4f, fade(color, 0.11f), p1x, p1y, vx, vy);
+            c.line(thick * 4.4f, fade(color, 0.11f), vx, vy, p2x, p2y);
+            c.line(thick * 2.5f, fade(color, 0.24f), p1x, p1y, vx, vy);
+            c.line(thick * 2.5f, fade(color, 0.24f), vx, vy, p2x, p2y);
 
-            // Чёткая яркая L-образная скобка поверх свечения
-            c.line(2.2f, color, p1x, p1y, vx, vy);
-            c.line(2.2f, color, vx, vy, p2x, p2y);
+            c.glow(vx, vy, thick * 3.2f, fade(color, 0.35f));
+            c.glow(p1x, p1y, thick * 2.2f, fade(color, 0.25f));
+            c.glow(p2x, p2y, thick * 2.2f, fade(color, 0.25f));
+
+            c.line(thick, fade(color, 0.96f), p1x, p1y, vx, vy);
+            c.line(thick, fade(color, 0.96f), vx, vy, p2x, p2y);
+            c.glow(vx, vy, thick * 0.52f, fade(color, 0.96f));
         }
+        }
+    
     }
 
     private static int fade(int argb, float alpha) {
