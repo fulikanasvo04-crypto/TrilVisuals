@@ -8,6 +8,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.protocol.game.ServerboundContainerClosePacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
@@ -17,11 +18,6 @@ import org.lwjgl.glfw.GLFW;
 import java.util.Locale;
 import java.util.function.Predicate;
 
-/**
- * One swap per key press, one action per step, driven by client ticks.
- * Hotbar:    SELECT -> SWAP -> RESTORE -> CONFIRM
- * Inventory: STOP -> SWAP -> RESUME -> CONFIRM
- */
 public final class AutoSwap {
     private enum State { IDLE, STOP, SELECT, SWAP, RESTORE, RESUME, CONFIRM }
 
@@ -37,16 +33,27 @@ public final class AutoSwap {
     private static int slot, previousSlot, wait, confirmLeft, cooldown;
     private static boolean keyWasDown, requested, stopping, moved;
 
-    /** Polled every frame so a tap shorter than one tick is not lost. Only the press edge counts. */
     public static void poll(Minecraft mc) {
+        if (mc == null || mc.getWindow() == null) return;
         int key = Modules.AUTO_SWAP.get("bind").index();
-        boolean down = key != 0 && GLFW.glfwGetKey(mc.getWindow().handle(), key) == GLFW.GLFW_PRESS;
+        boolean down = isKeyPressed(mc.getWindow().handle(), key);
         if (down && !keyWasDown && Modules.AUTO_SWAP.enabled && mc.player != null && mc.gui.screen() == null
-                && state == State.IDLE && cooldown == 0) requested = true;
+                && state == State.IDLE && cooldown == 0) {
+            requested = true;
+        }
         keyWasDown = down;
     }
 
+    private static boolean isKeyPressed(long window, int key) {
+        if (key < 0) return false;
+        if (key <= GLFW.GLFW_MOUSE_BUTTON_LAST) {
+            return GLFW.glfwGetMouseButton(window, key) == GLFW.GLFW_PRESS;
+        }
+        return GLFW.glfwGetKey(window, key) == GLFW.GLFW_PRESS;
+    }
+
     static void tick(Minecraft mc) {
+        poll(mc);
         if (mc.player == null || mc.gameMode == null) {
             state = State.IDLE;
             requested = false;
@@ -63,7 +70,6 @@ public final class AutoSwap {
             abort(mc);
             return;
         }
-        // a held key repeats and would press movement again, so release on every tick while stopping
         if (stopping) release(mc);
         if (wait > 0) {
             wait--;
@@ -73,7 +79,7 @@ public final class AutoSwap {
             case STOP -> state = State.SWAP;
             case SELECT -> {
                 previousSlot = mc.player.getInventory().getSelectedSlot();
-                mc.player.getInventory().setSelectedSlot(slot); // the game syncs the slot on its next tick
+                mc.player.getInventory().setSelectedSlot(slot);
                 moved = true;
                 advance(State.SWAP);
             }
@@ -87,8 +93,8 @@ public final class AutoSwap {
                             ServerboundPlayerActionPacket.Action.SWAP_ITEM_WITH_OFFHAND, BlockPos.ZERO, Direction.DOWN));
                     advance(State.RESTORE);
                 } else {
-                    // inventory indices 9..35 equal their slot ids in the player menu
                     mc.gameMode.handleContainerInput(mc.player.inventoryMenu.containerId, slot, OFFHAND_BUTTON, ContainerInput.SWAP, mc.player);
+                    mc.player.connection.send(new ServerboundContainerClosePacket(mc.player.inventoryMenu.containerId));
                     advance(State.RESUME);
                 }
             }
@@ -109,7 +115,7 @@ public final class AutoSwap {
                     finish();
                 }
             }
-            case IDLE -> { }
+            case IDLE -> {}
         }
     }
 
@@ -140,7 +146,6 @@ public final class AutoSwap {
         }
     }
 
-    /** Hotbar first (0-8), then the main inventory (9-35). A plain totem beats one named as a talisman. */
     private static int find(Minecraft mc, int limit) {
         Predicate<ItemStack> exact = stack -> matches(stack, wanted);
         int found = search(mc, limit, exact);
@@ -149,8 +154,9 @@ public final class AutoSwap {
     }
 
     private static int search(Minecraft mc, int limit, Predicate<ItemStack> test) {
-        for (int i = 0; i < limit; i++)
+        for (int i = 0; i < limit; i++) {
             if (test.test(mc.player.getInventory().getItem(i))) return i;
+        }
         return -1;
     }
 
@@ -161,7 +167,6 @@ public final class AutoSwap {
         return switch (kind) {
             case SPHERE -> !talisman && (stack.is(Items.PLAYER_HEAD) || name.contains("сфера") || name.contains("шар") || name.contains("orb"));
             case TALISMAN -> talisman;
-            // a talisman-named totem is accepted only through the fallback in find()
             case TOTEM -> !talisman && stack.is(Items.TOTEM_OF_UNDYING);
             case APPLE -> stack.is(Items.GOLDEN_APPLE) || stack.is(Items.ENCHANTED_GOLDEN_APPLE);
         };
@@ -188,12 +193,11 @@ public final class AutoSwap {
     }
 
     private static void resume(Minecraft mc) {
-        if (stopping && mc.gui.screen() == null) KeyMapping.setAll(); // re-read the keys that are physically held
+        if (stopping && mc.gui.screen() == null) KeyMapping.setAll();
         stopping = false;
     }
 
     private static void restoreSlot(Minecraft mc) {
-        // leave the slot alone if the player has scrolled away in the meantime
         if (moved && mc.player.getInventory().getSelectedSlot() == slot) mc.player.getInventory().setSelectedSlot(previousSlot);
         moved = false;
     }
