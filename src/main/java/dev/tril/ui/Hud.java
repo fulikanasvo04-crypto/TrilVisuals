@@ -344,7 +344,7 @@ public final class Hud {
     /** Returns the animated on-screen position and handles dragging. */
     static float[] place(Canvas c, String id, float dx, float dy, float w, float h, float dt, boolean editable) {
         float[] p = Config.data.positions.computeIfAbsent(id, k -> new float[]{dx, dy});
-        if (editable && Input.leftClick && dragging == null && Input.over(p[0], p[1], w, h)) {
+        if (editable && !ClickGui.covers() && Input.leftClick && dragging == null && Input.over(p[0], p[1], w, h)) {
             dragging = id;
             grabX = Input.x - p[0];
             grabY = Input.y - p[1];

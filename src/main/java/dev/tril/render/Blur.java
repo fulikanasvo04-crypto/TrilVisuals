@@ -70,7 +70,7 @@ final class Blur {
         return true;
     }
 
-    void render(int windowWidth, int windowHeight) {
+    void render(int windowWidth, int windowHeight, int rounds) {
         glDisable(GL_BLEND);
         glDisable(GL_DEPTH_TEST);
         glDisable(GL_CULL_FACE);
@@ -83,7 +83,7 @@ final class Blur {
         glUseProgram(program);
         glBindVertexArray(vao);
         glViewport(0, 0, width, height);
-        for (int pass = 0; pass < 4; pass++) {
+        for (int pass = 0; pass < rounds * 2; pass++) { // even, so the result ends up in tex[0]
             int source = pass % 2;
             glBindFramebuffer(GL_FRAMEBUFFER, fbo[1 - source]);
             glBindTexture(GL_TEXTURE_2D, tex[source]);

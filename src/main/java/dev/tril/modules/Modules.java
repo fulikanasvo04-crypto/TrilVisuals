@@ -89,12 +89,15 @@ public final class Modules {
     public static final Module KEYCAPS = hud("KeyCaps", "Отображение нажатых клавиш", "Pressed keys overlay");
 
     private static Module esp() {
-        return add("Visuals", "TargetESP", true, "Подсветка текущей цели", "Highlights current target")
-                .mode("mode", "Режим", "Mode", 0, new String[]{"Кольцо", "Души", "Ромб", "Цепи", "Молнии"}, new String[]{"Ring", "Souls", "Diamond", "Chains", "Lightning"})
+        Module m = add("Visuals", "TargetESP", true, "Подсветка текущей цели", "Highlights current target")
+                .mode("mode", "Режим", "Mode", 0, new String[]{"Кольцо", "Души", "Ромб", "Цепи", "Молнии", "Атом", "Спираль", "Руны", "Куб"},
+                        new String[]{"Ring", "Souls", "Diamond", "Chains", "Lightning", "Atom", "Helix", "Sigil", "Box"})
                 .slider("speed", "Скорость", "Speed", 1.5f, 0, 5, 0.1f)
                 .slider("size", "Размер %", "Size %", 100, 30, 200, 1)
-                .mode("color", "Цвет", "Color", 0, new String[]{"Тема", "Кастом"}, new String[]{"Theme", "Custom"})
+                .mode("color", "Цвет", "Color", 0, new String[]{"Тема", "Кастом", "Перелив"}, new String[]{"Theme", "Custom", "Chroma"}) // new values go last: the index is saved
                 .slider("r", "R", "R", 255, 0, 255, 1).slider("g", "G", "G", 100, 0, 255, 1).slider("b", "B", "B", 255, 0, 255, 1);
+        for (String id : new String[]{"r", "g", "b"}) m.get(id).visible = () -> m.get("color").index() == 1;
+        return m;
     }
 
     private static Module hitbox() {

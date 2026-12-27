@@ -19,6 +19,8 @@ import static org.lwjgl.opengl.GL33C.*;
 public final class Canvas {
     public static final int TEXT = 0xFFF5F6F8, MUTED = 0xFF8B8F9C, GRAPHITE = 0xD914151A, OUTLINE = 0xFF2A2D37;
     public float width, height;
+    /** Pairs of blur passes; more means a softer backdrop. */
+    public int blurRounds = 2;
     private final long vg = nvgCreate(NVG_ANTIALIAS);
     private final Blur blur = new Blur();
     private int blurImage;
@@ -112,7 +114,7 @@ public final class Canvas {
                 background.run();
                 nvgEndFrame(vg);
             }
-            blur.render(fbWidth, fbHeight);
+            blur.render(fbWidth, fbHeight, blurRounds);
             nvgBeginFrame(vg, width, height, scale);
             ui.run();
             nvgEndFrame(vg);
@@ -177,6 +179,42 @@ public final class Canvas {
             nvgBeginPath(vg);
             nvgRoundedRect(vg, x + 0.5f, y + 0.5f, w - 1, h - 1, 10.5f);
             nvgStrokeColor(vg, color(OUTLINE, NVGColor.malloc(s)));
+            nvgStrokeWidth(vg, 1);
+            nvgStroke(vg);
+        }
+    }
+
+    /** The blurred game frame over the whole screen. */
+    public void backdrop(float alpha) {
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            NVGPaint p = nvgImagePattern(vg, 0, 0, width, height, 0, blurImage, alpha, NVGPaint.malloc(s));
+            nvgBeginPath(vg);
+            nvgRect(vg, 0, 0, width, height);
+            nvgFillPaint(vg, p);
+            nvgFill(vg);
+        }
+    }
+
+    /** Frosted glass window: shadow, blur, dark tint and a 1px gradient border. */
+    public void glass(float x, float y, float w, float h, float opacity, int from, int to) {
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            NVGPaint shadow = nvgBoxGradient(vg, x, y + 6, w, h, 16, 28, color(0x90000000, NVGColor.malloc(s)), color(0, NVGColor.malloc(s)), NVGPaint.malloc(s));
+            nvgBeginPath(vg);
+            nvgRect(vg, x - 30, y - 24, w + 60, h + 60);
+            nvgRoundedRect(vg, x, y, w, h, 14);
+            nvgPathWinding(vg, NVG_HOLE);
+            nvgFillPaint(vg, shadow);
+            nvgFill(vg);
+            NVGPaint back = nvgImagePattern(vg, 0, 0, width, height, 0, blurImage, 1, NVGPaint.malloc(s));
+            nvgBeginPath(vg);
+            nvgRoundedRect(vg, x, y, w, h, 14);
+            nvgFillPaint(vg, back);
+            nvgFill(vg);
+            rect(x, y, w, h, 14, (int) (Math.clamp(opacity, 0, 1) * 255) << 24 | 0x101117);
+            NVGPaint edge = nvgLinearGradient(vg, x, y, x + w, y + h, color(from, NVGColor.malloc(s)), color(to, NVGColor.malloc(s)), NVGPaint.malloc(s));
+            nvgBeginPath(vg);
+            nvgRoundedRect(vg, x + 0.5f, y + 0.5f, w - 1, h - 1, 13.5f);
+            nvgStrokePaint(vg, edge);
             nvgStrokeWidth(vg, 1);
             nvgStroke(vg);
         }

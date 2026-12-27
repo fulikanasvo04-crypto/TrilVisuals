@@ -233,11 +233,16 @@ final class WorldFx {
         long now = System.nanoTime();
         spin += Math.min((now - spinTime) / 1.0e9, 0.05) * m.get("speed").value;
         spinTime = now;
-        float sc = m.get("size").value / 100f;
+        float hurt = Game.hurt(target);
+        float sc = m.get("size").value / 100f * (1 + 0.14f * hurt); // every mode swells a little on a hit
         boolean theme = m.get("color").index() == 0;
         int col1 = theme ? Config.from() : (0xFF000000 | (int) m.get("r").value << 16 | (int) m.get("g").value << 8 | (int) m.get("b").value);
         int col2 = theme ? Config.to() : col1;
-        float hurt = Game.hurt(target);
+        if (m.get("color").index() == 2) {
+            float hue = (System.currentTimeMillis() % 4000) / 4000f;
+            col1 = 0xFF000000 | java.awt.Color.HSBtoRGB(hue, 0.75f, 1f);
+            col2 = 0xFF000000 | java.awt.Color.HSBtoRGB(hue + 0.22f, 0.75f, 1f);
+        }
         if (hurt > 0) { col1 = lerp(col1, 0xFFFF1A35, hurt); col2 = lerp(col2, 0xFFFF1A35, hurt); }
         Vec3 base = target.getPosition(pt);
         double h = target.getBbHeight(), rad = target.getBbWidth() * 0.85 * sc;
@@ -271,6 +276,10 @@ final class WorldFx {
             }
             case 3 -> chains(c, base.add(0, h * 0.5, 0), h, target.getBbWidth() * 0.95 * sc, col1, col2);
             case 4 -> lightning(c, base, h, target.getBbWidth() * 0.8 * sc, col1, col2, hurt, m.get("speed").value);
+            case 5 -> atom(c, base.add(0, h * 0.5, 0), Math.max(rad * 1.3, h * 0.45 * sc), sc, col1, col2);
+            case 6 -> helix(c, base, h, Math.max(rad, 0.4 * sc), sc, col1, col2);
+            case 7 -> sigil(c, base.add(0, 0.03, 0), Math.max(0.9 * sc, rad * 2), col1, col2, hurt);
+            case 8 -> box(c, base, h, Math.max(rad, 0.4 * sc), sc, col1, col2, hurt);
             default -> {
                 float[] s = project(base.add(0, h * 0.52, 0));
                 if (s != null) {
@@ -293,6 +302,114 @@ final class WorldFx {
                 }
             }
         }
+    }
+
+    /** A polyline drawn as a wide soft stroke under a thin bright one; width is in blocks. */
+    private static void neon(Canvas c, double width, int col, float alpha, Vec3... pts) {
+        float[] xy = new float[pts.length * 2];
+        float depth = 0;
+        for (int i = 0; i < pts.length; i++) {
+            float[] s = project(pts[i]);
+            if (s == null) return; // the piece reaches behind the camera
+            xy[i * 2] = s[0];
+            xy[i * 2 + 1] = s[1];
+            depth = s[2];
+        }
+        float w = Math.clamp((float) (focal * width / depth), 0.8f, 5f);
+        c.line(w * 3.2f, fade(col, 0.2f * alpha), xy);
+        c.line(w, fade(col, alpha), xy);
+    }
+
+    /** Glowing ball with a white core; size is in blocks. */
+    private static void orb(Canvas c, Vec3 at, double size, int col, float alpha) {
+        float[] s = project(at);
+        if (s == null) return;
+        float r = Math.clamp((float) (focal * size / s[2]), 1.2f, 16f);
+        c.glow(s[0], s[1], r * 3, fade(col, 0.65f * alpha));
+        c.rect(s[0] - r * 0.7f, s[1] - r * 0.7f, r * 1.4f, r * 1.4f, r * 0.7f, fade(col, alpha));
+        c.rect(s[0] - r * 0.35f, s[1] - r * 0.35f, r * 0.7f, r * 0.7f, r * 0.35f, fade(0xFFFFFFFF, alpha));
+    }
+
+    private static void atom(Canvas c, Vec3 mid, double r, float sc, int col1, int col2) {
+        double[] tilts = {Math.PI / 3, -Math.PI / 3, 0};
+        for (int o = 0; o < 3; o++) {
+            double tilt = tilts[o], yaw = spin * 0.35;
+            java.util.function.DoubleFunction<Vec3> orbit = a -> {
+                double x = Math.cos(a) * r, y = Math.sin(a) * Math.sin(tilt) * r, z = Math.sin(a) * Math.cos(tilt) * r;
+                return mid.add(x * Math.cos(yaw) - z * Math.sin(yaw), y, x * Math.sin(yaw) + z * Math.cos(yaw));
+            };
+            Vec3 last = orbit.apply(0);
+            for (int i = 1; i <= 40; i++) {
+                Vec3 next = orbit.apply(i * Math.PI / 20);
+                segment(c, last, next, 1, fade(lerp(col1, col2, o / 2f), 0.25f));
+                last = next;
+            }
+            double head = spin * 2.6 + o * 2.1;
+            for (int t = 14; t >= 1; t--) { // the tail fades from the first colour into the second
+                float k = 1 - t / 15f;
+                neon(c, 0.022 * sc * k, lerp(col2, col1, k), k, orbit.apply(head - t * 0.12), orbit.apply(head - (t - 1) * 0.12));
+            }
+            orb(c, orbit.apply(head), 0.05 * sc, col1, 1);
+        }
+    }
+
+    private static void helix(Canvas c, Vec3 base, double h, double r, float sc, int col1, int col2) {
+        final int balls = 26;
+        for (int strand = 0; strand < 2; strand++) {
+            for (int i = 0; i < balls; i++) {
+                double f = (i / (double) balls + spin * 0.12) % 1; // climbs from the feet to the head
+                double a = f * Math.PI * 4 + spin * 1.2 + strand * Math.PI;
+                float alpha = (float) Math.min(1, Math.sin(f * Math.PI) * 2.2);
+                int col = lerp(col1, col2, (float) (0.5 + 0.5 * Math.sin(f * Math.PI * 2 + spin + strand * Math.PI)));
+                orb(c, base.add(Math.cos(a) * r, f * h * 1.05, Math.sin(a) * r), 0.03 * sc, col, alpha);
+            }
+        }
+    }
+
+    private static Vec3 onGround(Vec3 center, double r, double angle) {
+        return center.add(Math.cos(angle) * r, 0, Math.sin(angle) * r);
+    }
+
+    private static void sigil(Canvas c, Vec3 center, double r, int col1, int col2, float hurt) {
+        double turn = spin * 0.6, width = 0.014 * (1 + hurt);
+        float[] mid = project(center);
+        if (mid != null) c.glow(mid[0], mid[1], Math.clamp((float) (focal * r / mid[2]), 8f, 260f), fade(col1, 0.14f + 0.3f * hurt));
+        double[] rings = {r, r * 0.86, r * 0.4};
+        for (double ring : rings)
+            for (int part = 0; part < 6; part++) {
+                Vec3[] arc = new Vec3[9];
+                for (int i = 0; i <= 8; i++) arc[i] = onGround(center, ring, (part * 8 + i) * Math.PI / 24 + turn);
+                neon(c, width, lerp(col1, col2, 1 - Math.abs(part - 3) / 3f), 0.95f, arc);
+            }
+        for (int i = 0; i < 36; i++) { // divisions between the outer rings, every third one longer
+            double a = i * Math.PI / 18 + turn;
+            segment(c, onGround(center, i % 3 == 0 ? r * 0.86 : r * 0.93, a), onGround(center, r, a), 1.2f, fade(col2, 0.8f));
+        }
+        double star = -spin * 0.9;
+        for (int t = 0; t < 2; t++) { // two triangles make the hexagram
+            Vec3[] tri = new Vec3[4];
+            for (int i = 0; i <= 3; i++) tri[i] = onGround(center, r * 0.86, star + t * Math.PI / 3 + i * Math.PI * 2 / 3);
+            neon(c, width, t == 0 ? col1 : col2, 0.95f, tri);
+        }
+        for (int i = 0; i < 6; i++) orb(c, onGround(center, r * 0.86, star + i * Math.PI / 3), 0.03 * (1 + hurt), i % 2 == 0 ? col1 : col2, 1);
+    }
+
+    private static void box(Canvas c, Vec3 base, double h, double r, float sc, int col1, int col2, float hurt) {
+        double squeeze = 1 - 0.09 * (0.5 + 0.5 * Math.sin(spin * 2.5)), turn = spin * 1.1;
+        double half = r * squeeze, height = h * 1.08 * squeeze * (1 + 0.14 * hurt), bottom = (h - height) / 2;
+        Vec3[] v = new Vec3[8];
+        for (int i = 0; i < 8; i++) { // 0-3 bottom, 4-7 top
+            double a = turn + (i % 4) * Math.PI / 2 + Math.PI / 4;
+            v[i] = base.add(Math.cos(a) * half * 1.414, bottom + (i < 4 ? 0 : height), Math.sin(a) * half * 1.414);
+        }
+        double width = 0.012 * (1 + hurt);
+        for (int i = 0; i < 4; i++) {
+            int next = (i + 1) % 4;
+            neon(c, width, col1, 0.95f, v[i], v[next]);
+            neon(c, width, col2, 0.95f, v[i + 4], v[next + 4]);
+            neon(c, width, lerp(col1, col2, 0.5f), 0.95f, v[i], v[i + 4]);
+        }
+        for (int i = 0; i < 8; i++) orb(c, v[i], 0.028 * sc * (1 + hurt), i < 4 ? col1 : col2, 1);
     }
 
     /** Two crossing tilted loops of links; neighbouring links are turned by 90 degrees. */

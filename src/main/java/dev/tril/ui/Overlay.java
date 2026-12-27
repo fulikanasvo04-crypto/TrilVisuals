@@ -1,5 +1,6 @@
 package dev.tril.ui;
 
+import dev.tril.config.Config;
 import dev.tril.game.AutoSwap;
 import dev.tril.game.ElytraSwap;
 import dev.tril.game.MiddleClickPearl;
@@ -52,8 +53,11 @@ public final class Overlay {
         try {
             if (canvas == null) canvas = Canvas.create();
             if (hud && (ArmorHud.needsSnapshot() || TargetItems.needsSnapshot())) canvas.snapshotNextFrame();
+            // stronger blur only while the menu asks for it
+            canvas.blurRounds = clickGui && Config.data.blur ? 1 + Math.round(Config.data.blurStrength / 2) : 2;
             canvas.frame(fw[0], fh[0], scale, menu ? () -> MainMenu.background(canvas) : null, () -> {
                 if (menu) MainMenu.draw(canvas, mc, dt);
+                if (clickGui) ClickGui.backdrop(canvas, dt); // under the HUD, so widgets stay sharp
                 if (hud) Hud.draw(canvas, mc, dt, screen != null, screen == null);
                 if (clickGui) ClickGui.draw(canvas, dt);
             });

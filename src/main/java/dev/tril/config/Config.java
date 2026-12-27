@@ -30,6 +30,11 @@ public final class Config {
         public String themeName;
         /** Hues (0..1) of the custom gradient. */
         public float hue1 = 0.08f, hue2 = 0.78f;
+        /** Custom gradient as 0xRRGGBB; -1 = take it from the old hue settings. */
+        public int color1 = -1, color2 = -1;
+        /** ClickGUI look. */
+        public boolean blur = true;
+        public float blurStrength = 5, glass = 80, uiSpeed = 100;
         public boolean english;
         public Map<String, Boolean> modules = new HashMap<>();
         public Map<String, Float> values = new HashMap<>();
@@ -44,7 +49,7 @@ public final class Config {
 
     /** Colours of a theme without the transition animation: {from, to}. */
     public static int[] colors(int theme) {
-        return theme == CUSTOM ? new int[]{hue(data.hue1), hue(data.hue2)} : THEMES[theme];
+        return theme == CUSTOM ? new int[]{0xFF000000 | data.color1, 0xFF000000 | data.color2} : THEMES[theme];
     }
 
     public static int hue(float h) {
@@ -104,6 +109,8 @@ public final class Config {
         }
         int named = java.util.Arrays.asList(THEME_NAMES).indexOf(data.themeName);
         data.theme = named >= 0 ? named : Math.floorMod(data.theme, THEME_NAMES.length);
+        if (data.color1 < 0) data.color1 = hue(data.hue1) & 0xFFFFFF;
+        if (data.color2 < 0) data.color2 = hue(data.hue2) & 0xFFFFFF;
         for (Module m : Modules.ALL) {
             m.enabled = data.modules.getOrDefault(m.name, m.enabled);
             for (Setting s : m.settings) {
