@@ -1,0 +1,2 @@
+{ "required": true, "package": "dev.tril.mixin", "compatibilityLevel": "JAVA_25",
+  "client": ["PresentMixin", "NameProtectMixin", "CameraMixin", "MinecraftAccessor", "ContainerScreenAccessor", "ItemInHandMixin", "ParticleMixin", "FireMixin", "WeatherMixin", "DropDistanceMixin", "GameRendererMixin", "LevelRendererMixin", "FogRendererMixin", "OptimizationMixin"], "injectors": { "defaultRequire": 1 } }

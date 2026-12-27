@@ -1,0 +1,449 @@
+package dev.tril.ui;
+
+import dev.tril.config.Config;
+import dev.tril.game.Game;
+import dev.tril.game.NameProtect;
+import dev.tril.modules.Module;
+import dev.tril.modules.Modules;
+import dev.tril.render.Canvas;
+import dev.tril.render.Spring;
+import com.mojang.blaze3d.opengl.GlTexture;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.packs.PackResources;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.effect.MobEffectCategory;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import org.lwjgl.glfw.GLFW;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+public final class Hud {
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
+    private static final Map<String, Spring[]> springs = new HashMap<>();
+    private static final Spring[] keys = {new Spring(0), new Spring(0), new Spring(0), new Spring(0)};
+    private static final ArrayDeque<Long> leftClicks = new ArrayDeque<>(), rightClicks = new ArrayDeque<>();
+    private static String dragging;
+    private static float grabX, grabY;
+    private static final Spring health = new Spring(1), targetShow = new Spring(0);
+    private static LivingEntity shownTarget;
+    private static final Map<Integer, Integer> faces = new HashMap<>();
+    private static final ArrayDeque<Toast> toasts = new ArrayDeque<>();
+    private static final EquipmentSlot[] ARMOR = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+
+    private record Toast(String text, long until, Spring slide) {}
+
+    private interface Body { void draw(); }
+
+    public static void notify(String text) {
+        toasts.add(new Toast(text, System.currentTimeMillis() + 2500, new Spring(0)));
+        while (toasts.size() > 4) toasts.poll();
+    }
+
+    static void draw(Canvas c, Minecraft mc, float dt, boolean editable, boolean inGame) {
+        if (!Input.left || !editable) dragging = null;
+        TargetItems.active = false;
+        if (inGame && Input.leftClick) leftClicks.add(System.nanoTime());
+        if (inGame && Input.rightClick) rightClicks.add(System.nanoTime());
+
+        if (Modules.LOW_HP.enabled && mc.player.getHealth() <= Modules.LOW_HP.v()) {
+            float pulse = 0.6f + 0.4f * (float) Math.sin(System.nanoTime() / 2.0e8);
+            c.vignette((int) (150 * pulse) << 24 | 0xC01818);
+        }
+        if (inGame) WorldFx.overlay(c, mc, dt);
+        if (Modules.WATERMARK.enabled) watermark(c, mc, dt, editable);
+        if (Modules.KEYCAPS.enabled) widget(c, Modules.KEYCAPS, c.width - 110, c.height - 110, 102, 100, dt, editable, () -> keycaps(c, mc, dt));
+        if (Modules.TARGET_HUD.enabled) target(c, mc, dt, editable);
+        if (Modules.NEARBY.enabled) nearby(c, mc, dt, editable);
+        if (Modules.POTIONS.enabled) potions(c, mc, dt, editable);
+        if (Modules.COOLDOWNS.enabled) cooldowns(c, mc, dt, editable);
+        if (Modules.BINDS.enabled) binds(c, mc, dt, editable);
+        if (Modules.ARMOR.enabled) ArmorHud.draw(c, mc, dt, editable);
+        if (Modules.INFO.enabled) info(c, mc, dt, editable);
+        if (Modules.NOTIFY.enabled) toasts(c, dt, editable);
+    }
+
+    /** Places a draggable, scalable widget; body draws in local coordinates. */
+    private static void widget(Canvas c, Module m, float dx, float dy, float w, float h, float dt, boolean editable, Body body) {
+        float k = m.v() / 100f;
+        float[] p = place(c, m.name, dx, dy, w * k, h * k, dt, editable);
+        c.push(p[0], p[1], k);
+        body.draw();
+        c.pop();
+    }
+
+    /** Card with a header and one line per row. */
+    private static void card(Canvas c, String icon, String title, float w, List<String> rows, String empty) {
+        float h = 34 + Math.max(1, rows.size()) * 15;
+        c.panel(0, 0, w, h);
+        c.icon(icon, 10, 8, 12, Config.accent());
+        c.text(title, 28, 14.5f, 11.5f, true, Canvas.TEXT);
+        c.rect(10, 26, w - 20, 1, 0, Canvas.OUTLINE);
+        if (rows.isEmpty()) c.text(empty, 10, 39, 10, false, Canvas.MUTED);
+        for (int i = 0; i < rows.size(); i++) {
+            String[] parts = rows.get(i).split("\t");
+            c.text(parts[0], 10, 39 + i * 15, 10, false, Canvas.TEXT);
+            c.text(parts[1], w - 10 - c.textWidth(parts[1], 10, true), 39 + i * 15, 10, true, Config.accent());
+        }
+    }
+
+    private static void nearby(Canvas c, Minecraft mc, float dt, boolean editable) {
+        // Only players in line of sight: the list never reveals anyone behind walls.
+        List<Player> players = new ArrayList<>(mc.level.players());
+        players.removeIf(p -> p == mc.player || p.isInvisible() || !mc.player.hasLineOfSight(p));
+        players.sort(Comparator.comparingDouble(mc.player::distanceTo));
+        List<String> rows = players.stream().limit(6).map(p -> {
+            String name = p.getName().getString();
+            return (Modules.FRIENDS.enabled && Config.data.friends.contains(name) ? "★ " : "") + NameProtect.apply(name) + "\t" + (int) mc.player.distanceTo(p) + "m";
+        }).toList();
+        widget(c, Modules.NEARBY, c.width - 160, 8, 152, 34 + Math.max(1, rows.size()) * 15, dt, editable, () -> {
+            card(c, "people", Text.t("Рядом", "Nearby"), 152, rows, Text.t("Никого нет", "Nobody"));
+            c.text(Integer.toString(players.size()), 138, 14.5f, 11, true, Config.accent());
+        });
+    }
+
+    private record Effect(int icon, String name, String time, boolean harmful, boolean infinite, int ticks) {}
+
+    private static final Map<Identifier, Integer> effectIcons = new HashMap<>();
+    private static List<PackResources> iconPacks = List.of();
+
+    /** NanoVG image of textures/mob_effect/<id>.png, loaded once; 0 if there is none. */
+    private static int effectIcon(Canvas c, Minecraft mc, MobEffectInstance e) {
+        Identifier key = BuiltInRegistries.MOB_EFFECT.getKey(e.getEffect().value());
+        if (key == null) return 0;
+        Integer cached = effectIcons.get(key);
+        if (cached != null) return cached;
+        int image = 0;
+        var file = mc.getResourceManager().getResource(Identifier.fromNamespaceAndPath(key.getNamespace(), "textures/mob_effect/" + key.getPath() + ".png"));
+        if (file.isPresent()) {
+            try (InputStream in = file.get().open()) {
+                image = c.loadImage(in.readAllBytes());
+            } catch (IOException ex) {
+                System.err.println("[TrilVisuals] Effect icon not loaded: " + ex);
+            }
+        }
+        effectIcons.put(key, image);
+        return image;
+    }
+
+    private static void potions(Canvas c, Minecraft mc, float dt, boolean editable) {
+        // a resource reload creates new pack objects: drop the icons of the old ones
+        List<PackResources> packs = mc.getResourceManager().listPacks().toList();
+        if (!packs.equals(iconPacks)) {
+            effectIcons.values().forEach(image -> { if (image != 0) c.deleteImage(image); });
+            effectIcons.clear();
+            iconPacks = packs;
+        }
+
+        List<Effect> rows = new ArrayList<>();
+        float needed = 152;
+        for (MobEffectInstance e : mc.player.getActiveEffects()) {
+            if (rows.size() == 6) break;
+            int sec = e.getDuration() / 20;
+            String time = e.isInfiniteDuration() ? "∞" : String.format("%d:%02d", sec / 60, sec % 60);
+            String level = e.getAmplifier() > 0 ? " " + (e.getAmplifier() + 1) : "";
+            String name = e.getEffect().value().getDisplayName().getString() + level;
+            rows.add(new Effect(effectIcon(c, mc, e), name, time, e.getEffect().value().getCategory() == MobEffectCategory.HARMFUL,
+                    e.isInfiniteDuration(), e.getDuration()));
+            // margins 10 + icon 13 + gap 5 + name + gap 12 + time + margin 10
+            needed = Math.max(needed, 50 + c.textWidth(name, 10, false) + c.textWidth(time, 10, true));
+        }
+
+        float w = (float) Math.ceil(needed), h = 34 + Math.max(1, rows.size()) * 17;
+        widget(c, Modules.POTIONS, c.width - w - 8, 78, w, h, dt, editable, () -> {
+            c.panel(0, 0, w, h);
+            c.icon("flask", 10, 8, 12, Config.accent());
+            c.text(Text.t("Эффекты", "Effects"), 28, 14.5f, 11.5f, true, Canvas.TEXT);
+            c.rect(10, 26, w - 20, 1, 0, Canvas.OUTLINE);
+            if (rows.isEmpty()) c.text(Text.t("Нет эффектов", "No effects"), 10, 40, 10, false, Canvas.MUTED);
+            float y = 40;
+            for (Effect e : rows) {
+                if (e.icon != 0) c.image(e.icon, 10, y - 6.5f, 13);
+                else c.rect(13, y - 3.5f, 7, 7, 3.5f, Config.to());
+                c.text(e.name, 28, y + 0.5f, 10, false, e.harmful ? 0xFFFF9C9C : Canvas.TEXT);
+                int color = e.harmful ? 0xFFFF6B6B : Config.to();
+                if (!e.infinite && e.ticks < 200) {
+                    // smooth blink: red, alpha between 35% and 100%
+                    double wave = 0.5 + 0.5 * Math.sin(System.currentTimeMillis() / 130.0);
+                    color = (int) (90 + 165 * wave) << 24 | 0xFF3B3B;
+                }
+                c.text(e.time, w - 10 - c.textWidth(e.time, 10, true), y + 0.5f, 10, true, color);
+                y += 17;
+            }
+        });
+    }
+
+    private static void cooldowns(Canvas c, Minecraft mc, float dt, boolean editable) {
+        Map<String, Float> active = new java.util.LinkedHashMap<>();
+        var inventory = mc.player.getInventory();
+        float partial = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
+        for (int i = 0; i < inventory.getContainerSize() && active.size() < 5; i++) {
+            ItemStack stack = inventory.getItem(i);
+            if (stack.isEmpty()) continue;
+            float left = mc.player.getCooldowns().getCooldownPercent(stack, partial);
+            if (left > 0) active.put(stack.getHoverName().getString(), left);
+        }
+        float h = 34 + Math.max(1, active.size()) * 20;
+        widget(c, Modules.COOLDOWNS, c.width - 160, 160, 152, h, dt, editable, () -> {
+            c.panel(0, 0, 152, h);
+            c.icon("timer", 10, 8, 12, Config.accent());
+            c.text(Text.t("Кулдауны", "Cooldowns"), 28, 14.5f, 11.5f, true, Canvas.TEXT);
+            if (active.isEmpty()) c.text(Text.t("Всё готово", "All ready"), 10, 40, 10, false, Canvas.MUTED);
+            float y = 32;
+            for (var e : active.entrySet()) {
+                c.text(e.getKey(), 10, y + 6, 9.5f, false, Canvas.TEXT);
+                c.rect(10, y + 13, 132, 3, 1.5f, Canvas.OUTLINE);
+                c.gradient(10, y + 13, Math.max(3, 132 * e.getValue()), 3, 1.5f, Config.from(), Config.to());
+                y += 20;
+            }
+        });
+    }
+
+    private static int face(Canvas c, Minecraft mc, LivingEntity entity) {
+        if (!(entity instanceof AbstractClientPlayer player)) return 0;
+        Identifier id = player.getSkin().body().texturePath();
+        if (mc.getTextureManager().getTexture(id).getTexture() instanceof GlTexture texture) {
+            int glId = texture.glId();
+            c.nearest(glId);
+            Integer image = faces.get(glId);
+            if (image == null) faces.put(glId, image = c.wrapTexture(glId, 64, 64));
+            return image;
+        }
+        return 0;
+    }
+
+    private static void target(Canvas c, Minecraft mc, float dt, boolean editable) {
+        LivingEntity found = Game.target(mc);
+        if (found == null && editable) found = mc.player; // preview while arranging the HUD
+        targetShow.target = found != null ? 1 : 0;
+        float show = targetShow.update(dt, 16);
+        if (found != null) shownTarget = found;
+        if (shownTarget == null || show < 0.02f) return;
+        LivingEntity t = shownTarget;
+        if (t.level() != mc.level || (t != mc.player && t.isInvisible())) return;
+        health.target = Math.clamp(t.getHealth() / t.getMaxHealth(), 0, 1);
+        float hp = health.update(dt, 10);
+
+        float k = Modules.TARGET_HUD.v() / 100f;
+        float[] p = place(c, Modules.TARGET_HUD.name, c.width / 2 + 24, c.height / 2 + 20, TargetItems.WIDTH * k, TargetItems.HEIGHT * k, dt, editable);
+        float x = Math.round(p[0]), y = Math.round(p[1]);
+        c.push(x, y, k);
+        c.alpha(show);
+        float w = TargetItems.WIDTH;
+        c.panel(0, 0, w, TargetItems.HEIGHT);
+        float hurt = Game.hurt(t);
+        if (hurt > 0.05f) c.glow(31, 31, 34, ((int) (140 * hurt) << 24) | 0xFF1E1E);
+        c.gradient(8, 8, 46, 46, 8, Config.from(), Config.to());
+        String name = t.getName().getString();
+        int image = face(c, mc, t);
+        if (image != 0) c.face(image, 10, 10, 42);
+        else c.centered(NameProtect.apply(name).substring(0, Math.min(1, name.length())), 31, 32, 20, true, 0xFFFFFFFF);
+        if (hurt > 0.05f) c.rect(8, 8, 46, 46, 8, ((int) (150 * hurt) << 24) | 0xFF1818);
+
+        // badge: friend first, otherwise compare effective health
+        String badge = "";
+        int badgeColor = 0;
+        if (t instanceof Player && Config.data.friends.contains(name)) {
+            badge = "FRIEND";
+            badgeColor = 0xFF38BDF8;
+        } else if (t != mc.player) {
+            float diff = mc.player.getHealth() + mc.player.getAbsorptionAmount() - t.getHealth() - t.getAbsorptionAmount();
+            badge = diff > 0.05f ? "WIN" : diff < -0.05f ? "LOSE" : "DRAW";
+            badgeColor = diff > 0.05f ? 0xFF22C55E : diff < -0.05f ? 0xFFEF4444 : 0xFF8B8F9C;
+        }
+        float bw = badge.isEmpty() ? 0 : c.textWidth(badge, 8.5f, true) + 10;
+        if (bw > 0) {
+            c.rect(w - 8 - bw, 9, bw, 13, 4, badgeColor);
+            c.centered(badge, w - 8 - bw / 2, 15.8f, 8.5f, true, 0xFFFFFFFF);
+        }
+        String cut = NameProtect.apply(name);
+        while (!cut.isEmpty() && c.textWidth(cut, 11.5f, true) > w - 76 - bw) cut = cut.substring(0, cut.length() - 1);
+        c.text(cut, 62, 16, 11.5f, true, Canvas.TEXT);
+
+        String value = String.format(Locale.ROOT, "%.1f HP", t.getHealth());
+        c.text(value, 62, 31, 10.5f, true, Config.accent());
+        if (t.getAbsorptionAmount() > 0)
+            c.text(String.format(Locale.ROOT, "+%.1f", t.getAbsorptionAmount()), 66 + c.textWidth(value, 10.5f, true), 31, 10.5f, true, 0xFFFFD84A);
+        String distance = String.format(Locale.ROOT, "%.1f м", mc.player.distanceTo(t));
+        if (Config.data.english) distance = distance.replace("м", "m");
+        c.text(distance, w - 8 - c.textWidth(distance, 9.5f, false), 31, 9.5f, false, Canvas.MUTED);
+
+        float bar = w - 70;
+        c.rect(62, 42, bar, 6, 3, Canvas.OUTLINE);
+        c.gradient(62, 42, Math.max(6, bar * hp), 6, 3, Config.from(), Config.to());
+        if (t.getAbsorptionAmount() > 0) c.rect(62, 42, Math.min(bar, bar * t.getAbsorptionAmount() / t.getMaxHealth()), 2, 1, 0xFFFFD84A);
+        TargetItems.slots(c);
+        c.alpha(1);
+        c.pop();
+        TargetItems.stamp(c, t, x, y, k, show);
+    }
+
+    private static void binds(Canvas c, Minecraft mc, float dt, boolean editable) {
+        String[] icons = {"trap", "pearl", "rocket"}, keys = {"Z", "X", "V"};
+        widget(c, Modules.BINDS, c.width / 2 - 58, c.height / 2 + 100, 116, 36, dt, editable, () -> {
+            for (int i = 0; i < 3; i++) {
+                float x = i * 40;
+                int count = Game.count(mc, Game.BIND_ITEMS[i]);
+                c.panel(x, 0, 36, 36);
+                c.icon(icons[i], x + 10, 9, 16, count > 0 ? Config.accent() : Canvas.MUTED);
+                if (count > 0) c.text(Integer.toString(count), x + 5, 9, 8.5f, true, Canvas.TEXT);
+                c.rect(x + 23, 23, 12, 12, 3, Canvas.OUTLINE);
+                c.centered(keys[i], x + 29, 29.5f, 8.5f, true, Canvas.TEXT);
+            }
+        });
+    }
+
+    private static void info(Canvas c, Minecraft mc, float dt, boolean editable) {
+        var p = mc.player;
+        double speed = Math.hypot(p.getX() - p.xo, p.getZ() - p.zo) * 20;
+        String[] sides = {"+Z", "-X", "-Z", "+X"};
+        String text = String.format("XYZ %d %d %d  |  %s  |  %.1f b/s", (int) Math.floor(p.getX()), (int) Math.floor(p.getY()),
+                (int) Math.floor(p.getZ()), sides[Math.floorMod(Math.round(p.getYRot() / 90f), 4)], speed);
+        float w = c.textWidth(text, 10.5f, false) + 34;
+        widget(c, Modules.INFO, 8, c.height - 30, w, 24, dt, editable, () -> {
+            c.panel(0, 0, w, 24);
+            c.icon("globe", 9, 6.5f, 11, Config.accent());
+            c.text(text, 26, 12.5f, 10.5f, false, Canvas.TEXT);
+        });
+    }
+
+    private static void toasts(Canvas c, float dt, boolean editable) {
+        long now = System.currentTimeMillis();
+        toasts.removeIf(t -> t.until < now - 300);
+        if (toasts.isEmpty() && !editable) return;
+        widget(c, Modules.NOTIFY, c.width - 190, c.height - 230, 182, 112, dt, editable, () -> {
+            float y = 84;
+            for (Toast t : toasts) {
+                t.slide.target = t.until > now ? 1 : 0;
+                float a = t.slide.update(dt, 14);
+                c.alpha(a);
+                c.panel((1 - a) * 40, y, 182, 26);
+                c.icon("bolt", (1 - a) * 40 + 9, y + 7, 12, Config.accent());
+                c.text(t.text, (1 - a) * 40 + 28, y + 13.5f, 10, false, Canvas.TEXT);
+                y -= 28;
+            }
+            c.alpha(1);
+        });
+    }
+
+    /** Returns the animated on-screen position and handles dragging. */
+    static float[] place(Canvas c, String id, float dx, float dy, float w, float h, float dt, boolean editable) {
+        float[] p = Config.data.positions.computeIfAbsent(id, k -> new float[]{dx, dy});
+        if (editable && !ClickGui.covers() && Input.leftClick && dragging == null && Input.over(p[0], p[1], w, h)) {
+            dragging = id;
+            grabX = Input.x - p[0];
+            grabY = Input.y - p[1];
+        }
+        if (id.equals(dragging)) {
+            p[0] = Input.x - grabX;
+            p[1] = Input.y - grabY;
+        }
+        p[0] = Math.clamp(p[0], 0, Math.max(0, c.width - w));
+        p[1] = Math.clamp(p[1], 0, Math.max(0, c.height - h));
+        Spring[] s = springs.computeIfAbsent(id, k -> new Spring[]{new Spring(p[0]), new Spring(p[1])});
+        s[0].target = p[0];
+        s[1].target = p[1];
+        return new float[]{s[0].update(dt, 22), s[1].update(dt, 22)};
+    }
+
+    private static void watermark(Canvas c, Minecraft mc, float dt, boolean editable) {
+        var m = Modules.WATERMARK;
+        var info = mc.getConnection() == null ? null : mc.getConnection().getPlayerInfo(mc.player.getUUID());
+        List<String> icons = new ArrayList<>();
+        List<String> values = new ArrayList<>();
+        if (m.getBool("nick", true)) {
+            icons.add("user");
+            values.add(NameProtect.apply(mc.getUser().getName()));
+        }
+        if (m.getBool("fps", true)) {
+            icons.add("bolt");
+            values.add(mc.getFps() + " FPS");
+        }
+        if (m.getBool("ping", true)) {
+            icons.add("globe");
+            values.add((info == null ? 0 : info.getLatency()) + " ms");
+        }
+        if (m.getBool("time", true)) {
+            icons.add("clock");
+            values.add(LocalTime.now().format(TIME));
+        }
+        if (m.getBool("ip", false)) {
+            var server = mc.getCurrentServer();
+            icons.add("globe");
+            values.add(server != null && server.ip != null && !server.ip.isEmpty() ? server.ip : Text.t("Одиночная", "Singleplayer"));
+        }
+
+        String brand = "TrilVisuals";
+        float brandW = 14 + 14 + c.textWidth(brand, 11.5f, true) + 12;
+        float w = brandW + (values.isEmpty() ? 6 : 8);
+        for (String s : values) w += c.textWidth(s, 10.5f, true) + 27;
+
+        float k = m.v() / 100f;
+        float[] at = place(c, "WaterMark", 8, 8, w * k, 30 * k, dt, editable);
+        c.push(at[0], at[1], k);
+
+        // Dark glass plate with 1px theme gradient border
+        c.glassPanel(0, 0, w, 30, 10, 0xD2101218, Config.from(), Config.to());
+
+        // Left gradient capsule with crystal icon & glowing TrilVisuals name
+        c.gradient(3, 3, brandW - 3, 24, 7.5f, Config.from(), Config.to());
+        c.rect(4, 4, brandW - 5, 22, 6.5f, 0xC8101218);
+        c.crystal(14.5f, 15f, 12.5f, Config.from(), Config.to());
+        c.glowText(brand, 25.5f, 15.5f, 11.5f, true, 0xFFFFFFFF, (0x88 << 24) | (Config.to() & 0xFFFFFF), 4.5f);
+
+        float x = brandW + 8;
+        for (int i = 0; i < values.size(); i++) {
+            if (i > 0) c.rect(x - 7, 8, 1, 14, 0, 0x2EFFFFFF);
+            else c.rect(x - 6, 8, 1, 14, 0, 0x40FFFFFF);
+            c.icon(icons.get(i), x, 10, 10, Config.accent());
+            c.text(values.get(i), x + 13.5f, 15.5f, 10.5f, true, Canvas.TEXT);
+            x += c.textWidth(values.get(i), 10.5f, true) + 27;
+        }
+        c.pop();
+    }
+
+    private static void keycaps(Canvas c, Minecraft mc, float dt) {
+        float[] p = {0, 0};
+        int[] codes = {GLFW.GLFW_KEY_W, GLFW.GLFW_KEY_A, GLFW.GLFW_KEY_S, GLFW.GLFW_KEY_D};
+        String[] labels = {"W", "A", "S", "D"};
+        float[][] at = {{35, 0}, {0, 35}, {35, 35}, {70, 35}};
+        for (int i = 0; i < 4; i++) {
+            boolean down = mc.gui.screen() == null && GLFW.glfwGetKey(mc.getWindow().handle(), codes[i]) == GLFW.GLFW_PRESS;
+            key(c, p[0] + at[i][0], p[1] + at[i][1], 32, labels[i], keys[i], down, dt, 12);
+        }
+        long cutoff = System.nanoTime() - 1_000_000_000L;
+        leftClicks.removeIf(t -> t < cutoff);
+        rightClicks.removeIf(t -> t < cutoff);
+        for (int i = 0; i < 2; i++) {
+            float x = p[0] + i * 52.5f;
+            c.panel(x, p[1] + 72, 49.5f, 28);
+            boolean down = mc.gui.screen() == null && (i == 0 ? Input.left : Input.right);
+            if (down) c.gradient(x, p[1] + 72, 49.5f, 28, 11, Config.from(), Config.to());
+            c.centered((i == 0 ? leftClicks : rightClicks).size() + " cps", x + 24.75f, p[1] + 86.5f, 10, true, Canvas.TEXT);
+        }
+    }
+
+    private static void key(Canvas c, float x, float y, float size, String label, Spring s, boolean down, float dt, float font) {
+        s.target = down ? 1 : 0;
+        c.panel(x, y, size, size);
+        c.alpha(s.update(dt, 30));
+        c.gradient(x, y, size, size, 11, Config.from(), Config.to());
+        c.alpha(1);
+        c.centered(label, x + size / 2, y + size / 2 + 0.5f, font, true, Canvas.TEXT);
+    }
+}
