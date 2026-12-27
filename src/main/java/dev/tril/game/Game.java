@@ -76,6 +76,8 @@ public final class Game {
                 && !p.onClimbable() && !p.isInWater() && !p.isPassenger() && !p.isSprinting();
         attacked = entity;
         lastHit = System.currentTimeMillis();
+        DamagePop.onAttack(entity, crit);
+        SessionStats.onAttack(crit);
     }
 
     /** Entity under the crosshair, or the one hit within the last three seconds. */
@@ -123,6 +125,8 @@ public final class Game {
             trail.clear();
             waves.clear();
             killEvents.clear();
+            DamagePop.clear();
+            SessionStats.tick(mc);
             attacked = null;
             return;
         }
@@ -130,6 +134,9 @@ public final class Game {
         boolean free = mc.gui.screen() == null;
 
         AutoCommand.tick(mc);
+        QuickCoords.tick(mc);
+        DamagePop.tick(mc);
+        SessionStats.tick(mc);
         ElytraSwap.tick(mc);
         MiddleClickPearl.tick(mc);
 
@@ -170,6 +177,7 @@ public final class Game {
 
         if (attacked != null && attacked.isDeadOrDying()) {
             boolean recentHit = now - lastHit < 4000;
+            if (recentHit) SessionStats.onKill(attacked instanceof Player);
             if (recentHit && Modules.KILL_EFFECT.enabled) {
                 killEvents.add(new KillEvent(attacked.position(), now, Modules.KILL_EFFECT.getInt("mode", 0)));
                 while (killEvents.size() > 6) killEvents.poll();

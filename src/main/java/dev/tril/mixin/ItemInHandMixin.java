@@ -12,6 +12,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.AbstractSkullBlock;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -29,13 +30,29 @@ public class ItemInHandMixin {
     private float tril$push(float swing, AbstractClientPlayer player, float partialTick, float pitch, InteractionHand hand, float originalSwing,
                             ItemStack item, float equip, PoseStack pose, SubmitNodeCollector collector, int light) {
         pose.pushPose();
-        // heads and spheres sit low in the hand, so lift them even when ViewModel is off
-        boolean isSkull = item.getItem() instanceof BlockItem bi && bi.getBlock() instanceof AbstractSkullBlock;
-        if (isSkull) pose.translate(0f, 0.2f, 0f);
-
         Module m = Modules.VIEW_MODEL;
         if (m != null && m.enabled) tril$viewModel(m, player, hand, pose);
+
+        // Player heads / server spheres sit low in the cube model (y = 0..8) and drop downward
+        // by -0.6f * equip whenever a server refreshes item NBT/cooldowns. Applying lift and
+        // equip-drop cancellation after ViewModel guarantees exact positioning at any hand scale.
+        if (tril$isSkull(item)) {
+            boolean fix = m == null || m.getBool("skullFix", true);
+            if (fix) {
+                float skullLift = m != null ? m.getFloat("skullY", 0.30f) : 0.30f;
+                pose.translate(0f, skullLift + equip * 0.6f, 0f);
+            }
+        }
         return tril$animate(swing, player, hand, item, pose);
+    }
+
+    @Unique
+    private static boolean tril$isSkull(ItemStack item) {
+        if (item.isEmpty()) return false;
+        if (item.getItem() instanceof BlockItem bi && bi.getBlock() instanceof AbstractSkullBlock) return true;
+        return item.is(Items.PLAYER_HEAD) || item.is(Items.SKELETON_SKULL) || item.is(Items.WITHER_SKELETON_SKULL)
+                || item.is(Items.ZOMBIE_HEAD) || item.is(Items.CREEPER_HEAD) || item.is(Items.DRAGON_HEAD)
+                || item.is(Items.PIGLIN_HEAD);
     }
 
     private static void tril$viewModel(Module m, AbstractClientPlayer player, InteractionHand hand, PoseStack pose) {

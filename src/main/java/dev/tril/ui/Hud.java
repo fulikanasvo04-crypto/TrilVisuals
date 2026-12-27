@@ -61,6 +61,7 @@ public final class Hud {
         if (inGame && Input.leftClick) leftClicks.add(System.nanoTime());
         if (inGame && Input.rightClick) rightClicks.add(System.nanoTime());
 
+        ScreenUtils.drawBack(c, mc, dt, inGame);
         if (Modules.LOW_HP.enabled && mc.player.getHealth() <= Modules.LOW_HP.v()) {
             float pulse = 0.6f + 0.4f * (float) Math.sin(System.nanoTime() / 2.0e8);
             c.vignette((int) (150 * pulse) << 24 | 0xC01818);
@@ -75,6 +76,7 @@ public final class Hud {
         if (Modules.BINDS.enabled) binds(c, mc, dt, editable);
         if (Modules.ARMOR.enabled) ArmorHud.draw(c, mc, dt, editable);
         if (Modules.INFO.enabled) info(c, mc, dt, editable);
+        ScreenUtils.drawFront(c, mc, dt, editable, inGame);
         if (Modules.NOTIFY.enabled) toasts(c, dt, editable);
     }
 

@@ -25,7 +25,9 @@ public final class Modules {
     public static final Module VIEW_MODEL = add("Visuals", "ViewModel", false, "Изменяет положение и размер рук и предметов от первого лица", "Moves and scales first person hands")
             .slider("rx", "Правая X", "Right X", 0, -2, 2, 0.05f).slider("ry", "Правая Y", "Right Y", 0, -2, 2, 0.05f).slider("rz", "Правая Z", "Right Z", 0, -2, 2, 0.05f)
             .slider("lx", "Левая X", "Left X", 0, -2, 2, 0.05f).slider("ly", "Левая Y", "Left Y", 0, -2, 2, 0.05f).slider("lz", "Левая Z", "Left Z", 0, -2, 2, 0.05f)
-            .slider("size", "Размер %", "Size %", 100, 10, 200, 1);
+            .slider("size", "Размер %", "Size %", 100, 10, 200, 1)
+            .toggle("skullFix", "Фикс шаров/голов", "Fix spheres/heads", true)
+            .slider("skullY", "Высота шара/головы", "Sphere/Head Y", 0.30f, -0.4f, 1.0f, 0.05f);
     public static final Module ITEM_SCROLLER = add("Visuals", "ItemScroller", false, "Позволяет быстро перемещать предметы в инвентаре зажатием мыши и колесиком", "Move items quickly with mouse drag and wheel")
             .slider("delay", "Задержка, мс", "Delay, ms", 80, 30, 200, 5).toggle("wheel", "Колесико мыши", "Mouse wheel", true);
 
@@ -75,6 +77,25 @@ public final class Modules {
             .toggle("friends", "Скрывать друзей", "Hide friends", true);
     public static final Module AUTO_RESPAWN = add("Utils", "AutoRespawn", false, "Автоматическое возрождение после смерти", "Respawns you after death")
             .slider("delay", "Задержка, мс", "Delay, ms", 500, 0, 1000, 50);
+
+    public static final Module DAMAGE_POP = damagePop();
+    public static final Module SPEED_LINES = speedLines();
+    public static final Module COMPASS = add("Utils", "Compass", false, "Стеклянный компас сверху со сторонами света и градусами", "Sleek glass top compass with cardinal directions and degrees")
+            .slider("width", "Ширина", "Width", 280, 180, 420, 10)
+            .slider("y", "Отступ сверху", "Top offset", 10, 4, 80, 2)
+            .slider("alpha", "Прозрачность %", "Opacity %", 82, 25, 100, 1)
+            .toggle("deg", "Показывать градусы", "Show degrees", true);
+    public static final Module HIT_FLASH = hitFlash();
+    public static final Module AMBIENCE = ambience();
+    public static final Module SESSION_STATS = add("Utils", "SessionStats", false, "Статистика сессии: время, убийства, удары, криты и серии", "Session stats: playtime, kills, hits, crits and killstreaks")
+            .toggle("hud", "Показывать карточку", "Show HUD card", true)
+            .toggle("toasts", "Тосты серий убийств", "Killstreak toasts", true)
+            .slider("size", "Размер %", "Size %", 100, 70, 140, 1);
+    public static final Module QUICK_COORDS = add("Utils", "QuickCoords", false, "Копирует координаты XYZ и направление по бинду", "Copies formatted XYZ coords and facing direction on a key")
+            .key("bind", "Клавиша", "Hotkey")
+            .toggle("copy", "Копировать в буфер", "Copy to clipboard", true)
+            .toggle("send", "Отправлять в чат сервера", "Send to server chat", false)
+            .toggle("notify", "Уведомления", "Notifications", true);
 
     public static final Module WATERMARK = hud("WaterMark", "Стеклянный логотип TrilVisuals, ник, FPS, пинг, время и IP", "TrilVisuals glass logo, name, FPS, ping, time and IP")
             .toggle("nick", "Ник", "Nickname", true)
@@ -224,11 +245,15 @@ public final class Modules {
     }
 
     private static Module hitbox() {
-        Module m = add("Visuals", "CustomHitBox", false, "Кастомные хитбоксы целей и сущностей", "Custom entity hitboxes")
+        Module m = add("Visuals", "CustomHitBox", false, "Светящиеся кастомные хитбоксы с углами и линией глаз", "Glowing custom hitboxes with brackets and eye line")
+                .mode("mode", "Стиль", "Style", 0,
+                        new String[]{"Неон", "Скобки", "Голограмма", "Минимал"},
+                        new String[]{"Neon", "Corners", "Hologram", "Minimal"})
                 .mode("color", "Цвет", "Color", 0, new String[]{"Тема", "Перелив", "Кастом"}, new String[]{"Theme", "Chroma", "Custom"})
                 .slider("r", "R", "R", 255, 0, 255, 1).slider("g", "G", "G", 100, 0, 255, 1).slider("b", "B", "B", 40, 0, 255, 1)
-                .slider("fill", "Заливка %", "Fill alpha %", 12, 0, 100, 1)
-                .slider("width", "Толщина линий", "Line width", 1.5f, 0.5f, 5, 0.5f)
+                .slider("fill", "Заливка %", "Fill alpha %", 14, 0, 100, 1)
+                .slider("width", "Толщина линий", "Line width", 1.8f, 0.5f, 5, 0.5f)
+                .toggle("eye", "Линия глаз", "Eye line", true)
                 .toggle("hurt", "Краснеть при ударе", "Red on hit", true)
                 .toggle("players", "Игроки", "Players", true).toggle("mobs", "Мобы", "Mobs", true);
         for (String id : new String[]{"r", "g", "b"}) m.get(id).visible = () -> m.get("color").index() == 2;
@@ -283,6 +308,55 @@ public final class Modules {
                 .toggle("cooldown", "Показывать кулдаун удара", "Show attack cooldown", true)
                 .mode("color", "Цвет", "Color", 0, new String[]{"Тема", "Белый", "Кастом"}, new String[]{"Theme", "White", "Custom"});
         return rgb(m, 2);
+    }
+
+    private static Module damagePop() {
+        Module m = add("Utils", "DamagePop", false, "Всплывающие светящиеся цифры урона и критов", "Floating glowing damage and crit numbers")
+                .mode("style", "Стиль", "Style", 0,
+                        new String[]{"Неон", "Чистый", "Ретро"},
+                        new String[]{"Neon", "Clean", "Retro"})
+                .slider("scale", "Размер %", "Scale %", 100, 60, 180, 5)
+                .slider("life", "Время, мс", "Duration, ms", 950, 500, 1500, 50)
+                .toggle("crits", "Подпись CRIT!", "CRIT! badge", true)
+                .mode("color", "Цвет", "Color", 1,
+                        new String[]{"Тема", "Урон", "Кастом"},
+                        new String[]{"Theme", "Damage", "Custom"});
+        return rgb(m, 2);
+    }
+
+    private static Module speedLines() {
+        Module m = add("Utils", "SpeedLines", false, "Аниме/PvP линии скорости на краях экрана при беге и элитрах", "Radial anime/PvP speed lines while sprinting or gliding")
+                .slider("minSpeed", "Мин. скорость", "Min speed", 7, 4, 18, 0.5f)
+                .slider("alpha", "Яркость %", "Opacity %", 55, 15, 100, 1)
+                .slider("density", "Плотность", "Density", 26, 10, 48, 2)
+                .mode("color", "Цвет", "Color", 1,
+                        new String[]{"Белый", "Тема", "Перелив", "Кастом"},
+                        new String[]{"White", "Theme", "Chroma", "Custom"});
+        return rgb(m, 3);
+    }
+
+    private static Module hitFlash() {
+        Module m = add("Utils", "HitFlash", false, "Мягкая вспышка по краям экрана при ударе, крите и уроне", "Subtle screen-edge pulse on hit, crit, or taking damage")
+                .toggle("onHit", "При ударе", "On hit", true)
+                .toggle("onCrit", "При крите", "On crit", true)
+                .toggle("onHurt", "При уроне", "On hurt", true)
+                .slider("strength", "Сила %", "Strength %", 45, 15, 100, 5)
+                .mode("color", "Цвет удара", "Hit color", 0,
+                        new String[]{"Тема", "Кастом"},
+                        new String[]{"Theme", "Custom"});
+        return rgb(m, 1);
+    }
+
+    private static Module ambience() {
+        Module m = add("Utils", "Ambience", false, "Лёгкий киношный цветокор и виньетка без потери FPS", "Zero-FPS-cost cinematic color tint and vignette")
+                .mode("mode", "Пресет", "Preset", 0,
+                        new String[]{"Тёплый закат", "Кибер-ночь", "Сакура", "Лёд", "Винтаж", "Кастом"},
+                        new String[]{"Warm Sunset", "Cyber Night", "Sakura Dream", "Crystal Ice", "Vintage", "Custom"})
+                .slider("strength", "Оттенок %", "Tint %", 18, 0, 65, 1)
+                .slider("vignette", "Виньетка %", "Vignette %", 28, 0, 80, 1)
+                .slider("r", "R", "R", 255, 0, 255, 1).slider("g", "G", "G", 160, 0, 255, 1).slider("b", "B", "B", 120, 0, 255, 1);
+        for (String id : new String[]{"r", "g", "b"}) m.get(id).visible = () -> m.get("mode").index() == 5;
+        return m;
     }
 
     /** R, G, B sliders that show up only while the colour mode is "custom". */

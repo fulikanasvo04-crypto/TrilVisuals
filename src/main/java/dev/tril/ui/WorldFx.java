@@ -1,6 +1,7 @@
 package dev.tril.ui;
 
 import dev.tril.config.Config;
+import dev.tril.game.DamagePop;
 import dev.tril.game.Game;
 import dev.tril.modules.Module;
 import dev.tril.modules.Modules;
@@ -50,12 +51,13 @@ final class WorldFx {
             if (Modules.LUME.enabled) particles(c, mc, pt, dt);
             else sparks.clear();
             if (Modules.BLOCK_OVERLAY.enabled) blockOverlay(c, mc, time);
+            if (Modules.HITBOX.enabled) hitboxes(c, mc, pt, time);
         } finally {
             c.additive(false);
         }
-        if (Modules.HITBOX.enabled) hitboxes(c, mc, pt);
         LivingEntity target = Game.target(mc);
         if (Modules.TARGET_ESP.enabled && target != null && mc.player.hasLineOfSight(target)) esp(c, target, pt);
+        if (Modules.DAMAGE_POP.enabled) damagePops(c, mc, time);
         if (Modules.HIT_MARKER.enabled) {
             c.additive(true);
             try { hitMarker(c); } finally { c.additive(false); }
@@ -536,26 +538,54 @@ final class WorldFx {
         }
     }
 
-    /** Boxes only for entities the player can actually see. */
-    private static void hitboxes(Canvas c, Minecraft mc, float pt) {
+    /** Glowing optical custom hitboxes for visible entities. */
+    private static void hitboxes(Canvas c, Minecraft mc, float pt, double time) {
         var m = Modules.HITBOX;
+        int mode = m.getInt("mode", 0);
+        int colMode = m.getInt("color", 0);
+        float fill = m.getFloat("fill", 14f) / 100f;
+        float width = m.getFloat("width", 1.8f);
+        boolean eyeLine = m.getBool("eye", true);
+        boolean hurtFlash = m.getBool("hurt", true);
+        boolean showPlayers = m.get("players").on();
+        boolean showMobs = m.get("mobs").on();
+
         for (Entity entity : mc.level.entitiesForRendering()) {
             if (!(entity instanceof LivingEntity e) || e == mc.player || e.isInvisible() || !e.isAlive()) continue;
-            boolean wanted = e instanceof Player ? m.get("players").on() : e instanceof Mob && m.get("mobs").on();
+            boolean wanted = e instanceof Player ? showPlayers : e instanceof Mob && showMobs;
             if (!wanted || mc.player.distanceTo(e) > 48 || !mc.player.hasLineOfSight(e)) continue;
-            int col = switch (m.get("color").index()) {
-                case 1 -> 0xFF000000 | java.awt.Color.HSBtoRGB((System.currentTimeMillis() % 4000) / 4000f, 0.75f, 1f);
-                case 2 -> 0xFF000000 | (int) m.get("r").value << 16 | (int) m.get("g").value << 8 | (int) m.get("b").value;
-                default -> Config.to();
-            };
-            if (m.get("hurt").on()) col = lerp(col, 0xFFFF1A35, Game.hurt(e));
-            AABB box = e.getBoundingBox().move(e.getPosition(pt).subtract(e.position()));
+
+            float hurt = hurtFlash ? Game.hurt(e) : 0f;
+            int colBot, colTop;
+            switch (colMode) {
+                case 1 -> {
+                    float h = (float) ((time * 0.25 + e.getId() * 0.08) % 1.0);
+                    colBot = VisualFx.chroma(h, 0f, 0.85f, 1f);
+                    colTop = VisualFx.chroma(h, 0.22f, 0.85f, 1f);
+                }
+                case 2 -> {
+                    colBot = custom(m);
+                    colTop = lerp(colBot, 0xFFFFFFFF, 0.35f);
+                }
+                default -> {
+                    colBot = Config.from();
+                    colTop = Config.to();
+                }
+            }
+            if (hurt > 0f) {
+                colBot = lerp(colBot, 0xFFFF1E38, hurt);
+                colTop = lerp(colTop, 0xFFFF6B7A, hurt);
+            }
+
+            Vec3 renderPos = e.getPosition(pt);
+            AABB box = e.getBoundingBox().move(renderPos.subtract(e.position()));
             Vec3[] v = new Vec3[8];
             for (int i = 0; i < 8; i++)
                 v[i] = new Vec3((i & 1) == 0 ? box.minX : box.maxX, (i & 2) == 0 ? box.minY : box.maxY, (i & 4) == 0 ? box.minZ : box.maxZ);
-            float fill = m.get("fill").value / 100f;
-            if (fill > 0) {
-                // only faces turned towards the camera, so the alpha does not stack
+
+            // Soft vertical gradient fill on camera-facing sides only
+            if (fill > 0.005f) {
+                float fa = fill * (mode == 3 ? 0.6f : 1f) * (1f + 0.65f * hurt);
                 boolean[] front = {eye.x < box.minX, eye.x > box.maxX, eye.y < box.minY, eye.y > box.maxY, eye.z < box.minZ, eye.z > box.maxZ};
                 int[][] faces = {{0, 2, 6, 4}, {1, 3, 7, 5}, {0, 1, 5, 4}, {2, 3, 7, 6}, {0, 1, 3, 2}, {4, 5, 7, 6}};
                 for (int f = 0; f < 6; f++) {
@@ -567,13 +597,91 @@ final class WorldFx {
                         if (s == null) ok = false;
                         else { pts[i * 2] = s[0]; pts[i * 2 + 1] = s[1]; }
                     }
-                    if (ok) c.poly(fade(col, fill), fade(col, fill), pts);
+                    if (!ok) continue;
+                    int fc1 = fade(colBot, fa * 0.90f), fc2 = fade(colTop, fa * 0.55f);
+                    if (f == 2) fc2 = fc1;
+                    if (f == 3) fc1 = fc2;
+                    c.poly(fc1, fc2, pts);
                 }
             }
-            float width = m.get("width").value;
-            for (int i = 0; i < 8; i++)
-                for (int bit = 1; bit <= 4; bit <<= 1)
-                    if ((i & bit) == 0) segment(c, v[i], v[i | bit], width, col);
+
+            // Box wireframe by style
+            if (mode == 1) { // Corners: tactical glowing L-brackets + faint frame
+                for (int i = 0; i < 8; i++) {
+                    for (int bit = 1; bit <= 4; bit <<= 1) {
+                        if ((i & bit) != 0) continue;
+                        int j = i | bit;
+                        int ec = lerp(colBot, colTop, ((i & 2) != 0 && (j & 2) != 0) ? 1f : ((i & 2) != 0 || (j & 2) != 0) ? 0.5f : 0f);
+                        segment(c, v[i], v[j], Math.max(0.7f, width * 0.45f), fade(ec, 0.24f));
+                    }
+                }
+                double arm = 0.26;
+                for (int i = 0; i < 8; i++) {
+                    int ec = ((i & 2) != 0) ? colTop : colBot;
+                    for (int bit = 1; bit <= 4; bit <<= 1) {
+                        int j = i ^ bit;
+                        float[] s0 = project(v[i]), s1 = project(v[i].lerp(v[j], arm));
+                        if (s0 != null && s1 != null) VisualFx.glowLine(c, s0[0], s0[1], s1[0], s1[1], Math.max(1.1f, width * 0.95f), ec, 0.95f);
+                    }
+                }
+            } else if (mode == 3) { // Minimal: crisp razor outline with delicate bloom
+                for (int i = 0; i < 8; i++) {
+                    for (int bit = 1; bit <= 4; bit <<= 1) {
+                        if ((i & bit) != 0) continue;
+                        int j = i | bit;
+                        int ec = lerp(colBot, colTop, ((i & 2) != 0 && (j & 2) != 0) ? 1f : ((i & 2) != 0 || (j & 2) != 0) ? 0.5f : 0f);
+                        segment(c, v[i], v[j], width * 1.9f, fade(ec, 0.22f));
+                        segment(c, v[i], v[j], Math.max(0.8f, width * 0.72f), fade(ec, 0.92f));
+                    }
+                }
+            } else { // Neon (0) & Hologram (2): triple-pass optical edges with white-hot core
+                for (int i = 0; i < 8; i++) {
+                    for (int bit = 1; bit <= 4; bit <<= 1) {
+                        if ((i & bit) != 0) continue;
+                        int j = i | bit;
+                        int ec = lerp(colBot, colTop, ((i & 2) != 0 && (j & 2) != 0) ? 1f : ((i & 2) != 0 || (j & 2) != 0) ? 0.5f : 0f);
+                        segment(c, v[i], v[j], width * 3.0f, fade(ec, 0.16f + 0.12f * hurt));
+                        segment(c, v[i], v[j], width * 1.6f, fade(ec, 0.44f));
+                        segment(c, v[i], v[j], width * 0.85f, fade(ec, 0.96f));
+                        segment(c, v[i], v[j], Math.max(0.65f, width * 0.34f), fade(0xFFFFFFFF, 0.72f));
+                    }
+                }
+                if (mode == 2) { // Animated horizontal Hologram scanline ring sweeping up & down
+                    double scanPhase = 0.5 + 0.5 * Math.sin(time * 2.4 + e.getId() * 0.7);
+                    double sy = box.minY + (box.maxY - box.minY) * scanPhase;
+                    Vec3[] ring = {
+                            new Vec3(box.minX, sy, box.minZ),
+                            new Vec3(box.maxX, sy, box.minZ),
+                            new Vec3(box.maxX, sy, box.maxZ),
+                            new Vec3(box.minX, sy, box.maxZ)
+                    };
+                    int sc = lerp(colBot, colTop, (float) scanPhase);
+                    for (int k = 0; k < 4; k++) {
+                        float[] s0 = project(ring[k]), s1 = project(ring[(k + 1) % 4]);
+                        if (s0 != null && s1 != null) VisualFx.glowLine(c, s0[0], s0[1], s1[0], s1[1], Math.max(1.1f, width * 0.85f), sc, 0.92f);
+                    }
+                }
+            }
+
+            // Crisp eye-height frame + forward look direction vector
+            if (eyeLine) {
+                double ey = box.minY + e.getEyeHeight();
+                Vec3[] er = {
+                        new Vec3(box.minX, ey, box.minZ),
+                        new Vec3(box.maxX, ey, box.minZ),
+                        new Vec3(box.maxX, ey, box.maxZ),
+                        new Vec3(box.minX, ey, box.maxZ)
+                };
+                for (int k = 0; k < 4; k++) {
+                    segment(c, er[k], er[(k + 1) % 4], Math.max(0.9f, width * 0.6f), fade(0xFFFF3B5C, 0.78f));
+                }
+                Vec3 eyePos = renderPos.add(0, e.getEyeHeight(), 0);
+                Vec3 lookTip = eyePos.add(e.getViewVector(pt).scale(0.85));
+                float[] s0 = project(eyePos), s1 = project(lookTip);
+                if (s0 != null && s1 != null) {
+                    VisualFx.glowLine(c, s0[0], s0[1], s1[0], s1[1], Math.max(1.0f, width * 0.65f), 0xFF38BDF8, 0.90f);
+                }
+            }
         }
     }
 
@@ -1528,5 +1636,72 @@ final class WorldFx {
             ParticleFx.draw(c, ParticleFx.ORB, s[0], s[1], r, (float) (time + f.phase), fade(col, a), 1.05f);
         }
     }
-}
 
+    private static void damagePops(Canvas c, Minecraft mc, double time) {
+        if (DamagePop.pops.isEmpty()) return;
+        var m = Modules.DAMAGE_POP;
+        int style = m.getInt("style", 0);
+        int colMode = m.getInt("color", 1);
+        float scale = m.getFloat("scale", 100f) / 100f;
+        boolean showCritTag = m.getBool("crits", true);
+        int customCol = custom(m);
+        long now = System.currentTimeMillis();
+
+        for (DamagePop.Pop pop : DamagePop.pops) {
+            float ageSec = (now - pop.born()) / 1000f;
+            float t = Math.clamp((now - pop.born()) / (float) pop.lifeMs(), 0f, 1f);
+            if (t >= 1f) continue;
+
+            Vec3 p = pop.pos().add(
+                    pop.vel().x * ageSec,
+                    pop.vel().y * ageSec - 0.95 * ageSec * ageSec,
+                    pop.vel().z * ageSec
+            );
+            if (!visible(mc, p)) continue;
+            float[] s = project(p);
+            if (s == null) continue;
+
+            float popIn = VisualFx.easeOutBack(Math.min(1f, t * 4.5f));
+            float fadeOut = t < 0.65f ? 1f : (1f - (t - 0.65f) / 0.35f);
+            float alpha = Math.clamp(fadeOut * fadeOut * 1.15f, 0f, 1f);
+            float fontSize = Math.clamp(focal * 0.046f * scale / Math.max(1.2f, s[2]), 10.5f, 24f * scale)
+                    * (pop.crit() ? 1.18f : 1f) * Math.max(0.25f, popIn);
+
+            int col = switch (colMode) {
+                case 0 -> pop.crit() ? VisualFx.lerp(Config.to(), 0xFFFFE066, 0.45f) : Config.accent();
+                case 2 -> pop.crit() ? VisualFx.lerp(customCol, 0xFFFFE066, 0.4f) : customCol;
+                default -> pop.crit() ? 0xFFFFC840 : 0xFFFF6B7A; // crisp PvP damage palette
+            };
+
+            String txt = pop.text();
+            float tw = c.textWidth(txt, fontSize, true);
+            float tx = s[0] - tw * 0.5f;
+            float ty = s[1];
+
+            if (pop.crit() && style != 2) {
+                c.additive(true);
+                ParticleFx.draw(c, ParticleFx.STAR, s[0], ty, fontSize * 1.05f, (float) (time * 3 + pop.seed()), fade(col, alpha * 0.38f), 0.7f);
+                c.additive(false);
+            }
+            if (style == 0) { // Neon glow
+                c.glowText(txt, tx, ty, fontSize, true, fade(0xFFFFFFFF, alpha), fade(col, alpha * 0.92f), pop.crit() ? 7f : 5f);
+                c.text(txt, tx, ty, fontSize, true, fade(VisualFx.lerp(col, 0xFFFFFFFF, 0.35f), alpha));
+            } else if (style == 1) { // Clean crisp shadow
+                c.text(txt, tx + 1f, ty + 1f, fontSize, true, fade(0xFF000000, alpha * 0.7f));
+                c.text(txt, tx, ty, fontSize, true, fade(col, alpha));
+            } else { // Retro outline
+                c.text(txt, tx - 1f, ty, fontSize, true, fade(0xFF000000, alpha * 0.85f));
+                c.text(txt, tx + 1f, ty, fontSize, true, fade(0xFF000000, alpha * 0.85f));
+                c.text(txt, tx, ty - 1f, fontSize, true, fade(0xFF000000, alpha * 0.85f));
+                c.text(txt, tx, ty + 1f, fontSize, true, fade(0xFF000000, alpha * 0.85f));
+                c.text(txt, tx, ty, fontSize, true, fade(col, alpha));
+            }
+            if (pop.crit() && showCritTag) {
+                float cs = Math.max(7.5f, fontSize * 0.44f);
+                String tag = "CRIT!";
+                float cw = c.textWidth(tag, cs, true);
+                c.glowText(tag, s[0] - cw * 0.5f, ty - fontSize * 0.72f, cs, true, fade(0xFFFFE57F, alpha), fade(0xFFFF7A00, alpha * 0.8f), 4f);
+            }
+        }
+    }
+}
