@@ -329,6 +329,247 @@ public final class Canvas {
         glow(cx, cy, r, argb);
     }
 
+    /** Switches NanoVG between additive optical bloom (NVG_LIGHTER) and normal alpha blending. */
+    public void additive(boolean on) {
+        nvgGlobalCompositeOperation(vg, on ? NVG_LIGHTER : NVG_SOURCE_OVER);
+    }
+
+    /** Filled arbitrary polygon (e.g. projected ground discs, energy rings, beams). */
+    public void fillPoly(int argb, float... p) {
+        if (p.length < 6) return;
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            nvgBeginPath(vg);
+            nvgMoveTo(vg, p[0], p[1]);
+            for (int i = 2; i < p.length; i += 2) nvgLineTo(vg, p[i], p[i + 1]);
+            nvgClosePath(vg);
+            nvgFillColor(vg, color(argb, NVGColor.malloc(s)));
+            nvgFill(vg);
+        }
+    }
+
+    /** Soft vertical gradient quad used for light beams and energy pillars. */
+    public void gradQuad(int bottomCol, int topCol, float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3) {
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            float bx = (x0 + x1) * 0.5f, by = (y0 + y1) * 0.5f;
+            float tx = (x2 + x3) * 0.5f, ty = (y2 + y3) * 0.5f;
+            NVGPaint paint = nvgLinearGradient(vg, bx, by, tx, ty,
+                    color(bottomCol, NVGColor.malloc(s)), color(topCol, NVGColor.malloc(s)), NVGPaint.malloc(s));
+            nvgBeginPath(vg);
+            nvgMoveTo(vg, x0, y0);
+            nvgLineTo(vg, x1, y1);
+            nvgLineTo(vg, x2, y2);
+            nvgLineTo(vg, x3, y3);
+            nvgClosePath(vg);
+            nvgFillPaint(vg, paint);
+            nvgFill(vg);
+        }
+    }
+
+    /** Multi-pass glowing line segment with hot bright core. */
+    public void glowSegment(float x0, float y0, float x1, float y1, float width, int argb, int coreArgb) {
+        line(width * 2.8f, fadeAlpha(argb, 0.22f), x0, y0, x1, y1);
+        line(width * 1.4f, fadeAlpha(argb, 0.55f), x0, y0, x1, y1);
+        line(Math.max(0.9f, width * 0.65f), coreArgb, x0, y0, x1, y1);
+    }
+
+    /** Translucent glowing bokeh orb with crisp Fresnel ring and hot white core. */
+    public void orbBokeh(float cx, float cy, float r, int argb, float glowAmt) {
+        if (glowAmt > 0f) {
+            glow(cx, cy, r * (2.1f + glowAmt * 1.1f), fadeAlpha(argb, 0.34f * glowAmt));
+        }
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            NVGPaint p = nvgRadialGradient(vg, cx, cy, r * 0.1f, r,
+                    color(fadeAlpha(0xFFFFFFFF, (argb >>> 24) / 255f * 0.92f), NVGColor.malloc(s)),
+                    color(fadeAlpha(argb, 0.22f), NVGColor.malloc(s)), NVGPaint.malloc(s));
+            nvgBeginPath(vg);
+            nvgCircle(vg, cx, cy, r);
+            nvgFillPaint(vg, p);
+            nvgFill(vg);
+        }
+        ring(cx, cy, r * 0.92f, Math.max(0.7f, r * 0.10f), fadeAlpha(argb, 0.65f));
+        glow(cx, cy, r * 0.48f, fadeAlpha(0xFFFFFFFF, (argb >>> 24) / 255f * 0.85f));
+    }
+
+    /** Sleek concave 4-point star flare (astroid) with optical bloom. */
+    public void starFlare(float cx, float cy, float r, float rot, int argb, float glowAmt) {
+        float a = (argb >>> 24) / 255f;
+        if (glowAmt > 0f) glow(cx, cy, r * (1.8f + glowAmt * 1.2f), fadeAlpha(argb, 0.38f * glowAmt));
+        nvgSave(vg);
+        nvgTranslate(vg, cx, cy);
+        nvgRotate(vg, rot);
+        float pinch = r * 0.20f;
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            nvgBeginPath(vg);
+            nvgMoveTo(vg, 0, -r);
+            nvgQuadTo(vg, pinch, -pinch, r, 0);
+            nvgQuadTo(vg, pinch, pinch, 0, r);
+            nvgQuadTo(vg, -pinch, pinch, -r, 0);
+            nvgQuadTo(vg, -pinch, -pinch, 0, -r);
+            nvgClosePath(vg);
+            NVGPaint p = nvgRadialGradient(vg, 0, 0, 0, r,
+                    color(fadeAlpha(0xFFFFFFFF, a), NVGColor.malloc(s)),
+                    color(fadeAlpha(argb, 0.35f), NVGColor.malloc(s)), NVGPaint.malloc(s));
+            nvgFillPaint(vg, p);
+            nvgFill(vg);
+            nvgStrokeWidth(vg, Math.max(0.6f, r * 0.08f));
+            nvgStrokeColor(vg, color(fadeAlpha(argb, 0.8f), NVGColor.malloc(s)));
+            nvgStroke(vg);
+        }
+        nvgRestore(vg);
+    }
+
+    /** Soft curved sakura petal with sheen gradient and delicate halo. */
+    public void petal(float cx, float cy, float r, float rot, int argb, float glowAmt) {
+        float a = (argb >>> 24) / 255f;
+        if (glowAmt > 0f) glow(cx, cy, r * (1.6f + glowAmt * 0.9f), fadeAlpha(argb, 0.28f * glowAmt));
+        nvgSave(vg);
+        nvgTranslate(vg, cx, cy);
+        nvgRotate(vg, rot);
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            nvgBeginPath(vg);
+            nvgMoveTo(vg, 0, r * 0.95f);
+            nvgBezierTo(vg, -r * 0.95f, r * 0.35f, -r * 0.85f, -r * 0.72f, -r * 0.16f, -r * 0.85f);
+            nvgLineTo(vg, 0, -r * 0.62f);
+            nvgLineTo(vg, r * 0.16f, -r * 0.85f);
+            nvgBezierTo(vg, r * 0.85f, -r * 0.72f, r * 0.95f, r * 0.35f, 0, r * 0.95f);
+            nvgClosePath(vg);
+            NVGPaint p = nvgLinearGradient(vg, 0, -r * 0.85f, 0, r * 0.95f,
+                    color(fadeAlpha(0xFFFFFFFF, a * 0.92f), NVGColor.malloc(s)),
+                    color(fadeAlpha(argb, 0.85f), NVGColor.malloc(s)), NVGPaint.malloc(s));
+            nvgFillPaint(vg, p);
+            nvgFill(vg);
+            nvgStrokeWidth(vg, Math.max(0.6f, r * 0.08f));
+            nvgStrokeColor(vg, color(fadeAlpha(argb, 0.7f), NVGColor.malloc(s)));
+            nvgStroke(vg);
+        }
+        nvgRestore(vg);
+    }
+
+    /** Plump glowing heart particle with specular shine. */
+    public void heart(float cx, float cy, float r, float rot, int argb, float glowAmt) {
+        float a = (argb >>> 24) / 255f;
+        if (glowAmt > 0f) glow(cx, cy, r * (1.7f + glowAmt), fadeAlpha(argb, 0.32f * glowAmt));
+        nvgSave(vg);
+        nvgTranslate(vg, cx, cy);
+        nvgRotate(vg, rot);
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            nvgBeginPath(vg);
+            nvgMoveTo(vg, 0, r * 0.82f);
+            nvgBezierTo(vg, -r * 1.15f, r * 0.12f, -r * 1.05f, -r * 0.92f, 0, -r * 0.30f);
+            nvgBezierTo(vg, r * 1.05f, -r * 0.92f, r * 1.15f, r * 0.12f, 0, r * 0.82f);
+            nvgClosePath(vg);
+            NVGPaint p = nvgRadialGradient(vg, -r * 0.25f, -r * 0.30f, 0, r * 1.3f,
+                    color(fadeAlpha(0xFFFFFFFF, a * 0.92f), NVGColor.malloc(s)),
+                    color(argb, NVGColor.malloc(s)), NVGPaint.malloc(s));
+            nvgFillPaint(vg, p);
+            nvgFill(vg);
+        }
+        nvgRestore(vg);
+    }
+
+    /** Delicate 6-branch crystalline snowflake with side chevrons and frosty halo. */
+    public void snowflake(float cx, float cy, float r, float rot, int argb, float glowAmt) {
+        float a = (argb >>> 24) / 255f;
+        if (glowAmt > 0f) glow(cx, cy, r * (1.6f + glowAmt * 0.9f), fadeAlpha(argb, 0.30f * glowAmt));
+        nvgSave(vg);
+        nvgTranslate(vg, cx, cy);
+        nvgRotate(vg, rot);
+        float w = Math.max(0.7f, r * 0.11f);
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            nvgBeginPath(vg);
+            for (int i = 0; i < 6; i++) {
+                double ang = i * Math.PI / 3.0;
+                float dx = (float) Math.cos(ang), dy = (float) Math.sin(ang);
+                float px = -dy, py = dx;
+                nvgMoveTo(vg, 0, 0);
+                nvgLineTo(vg, dx * r, dy * r);
+                float b1 = r * 0.56f, l1 = r * 0.28f;
+                nvgMoveTo(vg, dx * b1 + px * l1, dy * b1 + py * l1);
+                nvgLineTo(vg, dx * (b1 + l1 * 0.7f), dy * (b1 + l1 * 0.7f));
+                nvgLineTo(vg, dx * b1 - px * l1, dy * b1 - py * l1);
+            }
+            nvgStrokeWidth(vg, w);
+            nvgLineCap(vg, NVG_ROUND);
+            nvgLineJoin(vg, NVG_ROUND);
+            nvgStrokeColor(vg, color(argb, NVGColor.malloc(s)));
+            nvgStroke(vg);
+        }
+        glow(0, 0, r * 0.36f, fadeAlpha(0xFFFFFFFF, a * 0.9f));
+        nvgRestore(vg);
+    }
+
+    /** Faceted glowing crystal shard particle. */
+    public void crystalShard(float cx, float cy, float r, float rot, int argb, float glowAmt) {
+        float a = (argb >>> 24) / 255f;
+        if (glowAmt > 0f) glow(cx, cy, r * (1.7f + glowAmt), fadeAlpha(argb, 0.34f * glowAmt));
+        nvgSave(vg);
+        nvgTranslate(vg, cx, cy);
+        nvgRotate(vg, rot);
+        float w = r * 0.58f;
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            nvgBeginPath(vg);
+            nvgMoveTo(vg, 0, -r);
+            nvgLineTo(vg, w, 0);
+            nvgLineTo(vg, 0, r);
+            nvgLineTo(vg, -w, 0);
+            nvgClosePath(vg);
+            NVGPaint p = nvgLinearGradient(vg, -w, -r, w, r,
+                    color(fadeAlpha(0xFFFFFFFF, a * 0.95f), NVGColor.malloc(s)),
+                    color(argb, NVGColor.malloc(s)), NVGPaint.malloc(s));
+            nvgFillPaint(vg, p);
+            nvgFill(vg);
+            nvgStrokeWidth(vg, Math.max(0.6f, r * 0.09f));
+            nvgStrokeColor(vg, color(fadeAlpha(0xFFFFFFFF, a * 0.72f), NVGColor.malloc(s)));
+            nvgStroke(vg);
+        }
+        nvgRestore(vg);
+    }
+
+    /** Velocity-stretched glowing spark streak oriented from tail to head. */
+    public void sparkStreak(float x0, float y0, float x1, float y1, float width, int argb, float glowAmt) {
+        float a = (argb >>> 24) / 255f;
+        if (glowAmt > 0f) glow(x1, y1, width * (3.0f + glowAmt * 2.0f), fadeAlpha(argb, 0.35f * glowAmt));
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            NVGPaint p = nvgLinearGradient(vg, x0, y0, x1, y1,
+                    color(argb & 0x00FFFFFF, NVGColor.malloc(s)),
+                    color(argb, NVGColor.malloc(s)), NVGPaint.malloc(s));
+            nvgBeginPath(vg);
+            nvgMoveTo(vg, x0, y0);
+            nvgLineTo(vg, x1, y1);
+            nvgStrokeWidth(vg, width * 2.2f);
+            nvgLineCap(vg, NVG_ROUND);
+            nvgStrokePaint(vg, p);
+            nvgStroke(vg);
+            NVGPaint core = nvgLinearGradient(vg, x0, y0, x1, y1,
+                    color(argb & 0x00FFFFFF, NVGColor.malloc(s)),
+                    color(fadeAlpha(0xFFFFFFFF, a), NVGColor.malloc(s)), NVGPaint.malloc(s));
+            nvgStrokeWidth(vg, Math.max(0.7f, width * 0.85f));
+            nvgStrokePaint(vg, core);
+            nvgStroke(vg);
+        }
+    }
+
+    /** Filled soft translucent disc (e.g. blurred drone rotor blades, explosion flash cores). */
+    public void fillDisc(float cx, float cy, float rx, float ry, float rot, int innerArgb, int outerArgb) {
+        nvgSave(vg);
+        nvgTranslate(vg, cx, cy);
+        nvgRotate(vg, rot);
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            NVGPaint p = nvgRadialGradient(vg, 0, 0, 0, Math.max(rx, ry),
+                    color(innerArgb, NVGColor.malloc(s)), color(outerArgb, NVGColor.malloc(s)), NVGPaint.malloc(s));
+            nvgBeginPath(vg);
+            nvgEllipse(vg, 0, 0, rx, ry);
+            nvgFillPaint(vg, p);
+            nvgFill(vg);
+        }
+        nvgRestore(vg);
+    }
+
+    private static int fadeAlpha(int argb, float mult) {
+        int a = Math.clamp(Math.round(((argb >>> 24) & 0xFF) * mult), 0, 255);
+        return (a << 24) | (argb & 0x00FFFFFF);
+    }
+
     public void line(float width, int argb, float... points) {
         try (MemoryStack s = MemoryStack.stackPush()) {
             nvgBeginPath(vg);

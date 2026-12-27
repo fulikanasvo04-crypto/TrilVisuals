@@ -7,12 +7,7 @@ public final class Modules {
     public static final List<String> CATEGORIES = List.of("Visuals", "Utils", "Hud");
     public static final List<Module> ALL = new ArrayList<>();
 
-    public static final Module LUME = add("Visuals", "Particles", false, "Частицы при ударе и ходьбе", "Particles on hit and walk")
-            .mode("mode", "Режим", "Mode", 0, new String[]{"При ударе", "При ходьбе", "Оба"}, new String[]{"On hit", "On walk", "Both"})
-            .mode("shape", "Вид", "Shape", 0, new String[]{"Звезды", "Сферы", "Искры", "Снежинки"}, new String[]{"Stars", "Orbs", "Sparkles", "Snowflakes"})
-            .slider("count", "Количество", "Amount", 24, 8, 60, 1)
-            .slider("size", "Размер %", "Size %", 100, 40, 250, 5)
-            .slider("glow", "Свечение %", "Glow %", 60, 0, 100, 5);
+    public static final Module LUME = lume();
     public static final Module TARGET_ESP = esp();
     public static final Module HAND_SHADERS = handShaders();
     public static final Module SKY_SHADERS = skyShaders();
@@ -161,12 +156,27 @@ public final class Modules {
         return m;
     }
 
+    private static Module lume() {
+        Module m = add("Visuals", "Particles", false, "Неоновые частицы с оптическим свечением при ударе и ходьбе", "Additive glowing particles on hit and walk")
+                .mode("mode", "Режим", "Mode", 0, new String[]{"При ударе", "При ходьбе", "Оба"}, new String[]{"On hit", "On walk", "Both"})
+                .mode("shape", "Вид", "Shape", 0,
+                        new String[]{"Звёзды", "Сферы", "Искры", "Снежинки", "Сакура", "Сердца", "Кристаллы"},
+                        new String[]{"Stars", "Orbs", "Sparks", "Snowflakes", "Sakura", "Hearts", "Crystals"})
+                .mode("color", "Цвет", "Color", 0,
+                        new String[]{"Тема", "Перелив", "Сакура", "Кастом"},
+                        new String[]{"Theme", "Chroma", "Sakura", "Custom"})
+                .slider("count", "Количество", "Amount", 28, 8, 70, 1)
+                .slider("size", "Размер %", "Size %", 110, 40, 250, 5)
+                .slider("glow", "Свечение %", "Glow %", 85, 0, 150, 5);
+        return rgb(m, 3);
+    }
+
     private static Module killEffect() {
         Module m = add("Visuals", "KillEffect", true, "Зрелищный эффект на месте смерти противника", "Visual effect where an enemy dies")
                 .mode("mode", "Режим", "Mode", 0,
-                        new String[]{"Дрон", "Молния", "Вознесение", "Салют"},
-                        new String[]{"Drone", "Lightning", "Ascension", "Firework"})
-                .slider("scale", "Размер %", "Scale %", 100, 60, 180, 5)
+                        new String[]{"Дрон", "Молния", "Вознесение", "Салют", "Вихрь"},
+                        new String[]{"Drone", "Lightning", "Ascension", "Firework", "Vortex"})
+                .slider("scale", "Размер %", "Scale %", 105, 60, 180, 5)
                 .mode("color", "Цвет", "Color", 0, new String[]{"Тема", "Перелив", "Кастом"}, new String[]{"Theme", "Chroma", "Custom"});
         return rgb(m, 2);
     }
@@ -222,11 +232,14 @@ public final class Modules {
     }
 
     private static Module jumpCircle() {
-        Module m = add("Visuals", "JumpCircle", true, "Волна в точке прыжка", "Wave where you jump")
-                .mode("mode", "Режим", "Mode", 0, new String[]{"Неон", "Двойной", "Звезда"}, new String[]{"Neon", "Double", "Star"})
-                .slider("radius", "Радиус", "Radius", 1.6f, 0.5f, 4f, 0.1f)
+        Module m = add("Visuals", "JumpCircle", true, "Светящаяся волна и всплеск в точке прыжка", "Glowing wave and burst where you jump")
+                .mode("mode", "Режим", "Mode", 0,
+                        new String[]{"Неон", "Двойной", "Звезда", "Сакура", "Руны"},
+                        new String[]{"Neon", "Double", "Nova", "Sakura", "Runic"})
+                .slider("radius", "Радиус", "Radius", 1.8f, 0.5f, 4.5f, 0.1f)
                 .slider("speed", "Скорость", "Speed", 1f, 0.3f, 3f, 0.1f)
-                .slider("width", "Толщина", "Thickness", 3, 1, 8, 0.5f)
+                .slider("width", "Толщина", "Thickness", 3.5f, 1, 8, 0.5f)
+                .toggle("fill", "Свечение внутри", "Inner glow", true)
                 .mode("color", "Цвет", "Color", 0, new String[]{"Тема", "Перелив", "Кастом"}, new String[]{"Theme", "Chroma", "Custom"});
         return rgb(m, 2);
     }

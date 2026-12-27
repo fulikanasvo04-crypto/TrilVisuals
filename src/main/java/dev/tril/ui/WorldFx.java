@@ -5,6 +5,7 @@ import dev.tril.game.Game;
 import dev.tril.modules.Module;
 import dev.tril.modules.Modules;
 import dev.tril.render.Canvas;
+import dev.tril.render.ParticleFx;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
@@ -38,14 +39,19 @@ final class WorldFx {
         float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
         double time = (System.currentTimeMillis() % 1_000_000) / 1000.0;
 
-        if (Modules.JUMP_CIRCLE.enabled) jumpCircles(c, time);
-        if (Modules.TRAIL.enabled) trail(c, mc, pt, time);
+        c.additive(true);
+        try {
+            if (Modules.JUMP_CIRCLE.enabled) jumpCircles(c, time);
+            if (Modules.TRAIL.enabled) trail(c, mc, pt, time);
+            if (Modules.FIRE_FLY.enabled) fireFlies(c, mc, pt, dt, time);
+            else fireflies.clear();
+            if (Modules.KILL_EFFECT.enabled) killEffects(c, time);
+            if (Modules.LUME.enabled) particles(c, mc, pt, dt);
+            else sparks.clear();
+        } finally {
+            c.additive(false);
+        }
         if (Modules.BLOCK_OVERLAY.enabled) blockOverlay(c, mc, time);
-        if (Modules.FIRE_FLY.enabled) fireFlies(c, mc, pt, dt, time);
-        else fireflies.clear();
-        if (Modules.KILL_EFFECT.enabled) killEffects(c, time);
-        if (Modules.LUME.enabled) particles(c, mc, pt, dt);
-        else sparks.clear();
         if (Modules.HITBOX.enabled) hitboxes(c, mc, pt);
         LivingEntity target = Game.target(mc);
         if (Modules.TARGET_ESP.enabled && target != null && mc.player.hasLineOfSight(target)) esp(c, target, pt);
@@ -114,19 +120,22 @@ final class WorldFx {
     }
 
     private static final class Spark {
-        Vec3 pos, velocity;
+        Vec3 pos, prevPos, velocity;
         final Vec3 center; // null for hit bursts
-        double angle, radius;
+        double angle, radius, spinSpeed;
         float age;
         final float life;
-        final int color;
+        final int color, seed;
 
-        Spark(Vec3 pos, Vec3 velocity, Vec3 center, float life, int color) {
+        Spark(Vec3 pos, Vec3 velocity, Vec3 center, float life, int color, int seed) {
             this.pos = pos;
+            this.prevPos = pos;
             this.velocity = velocity;
             this.center = center;
             this.life = life;
             this.color = color;
+            this.seed = seed;
+            this.spinSpeed = 1.6 + random.nextDouble() * 2.4;
         }
     }
 
@@ -138,8 +147,14 @@ final class WorldFx {
 
     private static void particles(Canvas c, Minecraft mc, float pt, float dt) {
         var m = Modules.LUME;
-        int mode = m.get("mode").index(), shape = m.get("shape").index(), count = (int) m.get("count").value;
-        float scale = m.get("size").value / 100f, glow = m.get("glow").value / 100f;
+        int mode = m.getInt("mode", 0);
+        int shape = m.getInt("shape", 0);
+        int colMode = m.getInt("color", 0);
+        int count = m.getInt("count", 28);
+        float scale = m.getFloat("size", 110f) / 100f;
+        float glow = m.getFloat("glow", 85f) / 100f;
+        int customCol = custom(m);
+        double time = (System.currentTimeMillis() % 1_000_000) / 1000.0;
         if (sparkLevel != mc.level) {
             sparks.clear();
             sparkLevel = mc.level;
@@ -149,32 +164,41 @@ final class WorldFx {
             seenHit = Game.lastHit;
             if (mode != 1 && System.currentTimeMillis() - seenHit < 500) {
                 LivingEntity hit = Game.attacked() != null ? Game.attacked() : Game.target(mc);
-                Vec3 from = hit != null ? hit.getPosition(pt).add(0, hit.getBbHeight() * 0.6, 0)
+                Vec3 from = hit != null ? hit.getPosition(pt).add(0, hit.getBbHeight() * 0.58, 0)
                         : mc.player.getEyePosition(pt).add(mc.player.getViewVector(pt).scale(2));
                 for (int i = 0; i < count; i++) {
-                    double a = random.nextDouble() * Math.PI * 2, speed = 1.5 + random.nextDouble() * 3;
-                    Vec3 velocity = new Vec3(Math.cos(a) * speed, 0.5 + random.nextDouble() * 3, Math.sin(a) * speed);
-                    sparks.add(new Spark(from, velocity, null, 0.8f + random.nextFloat() * 0.6f, i % 2 == 0 ? Config.from() : Config.to()));
+                    double a = random.nextDouble() * Math.PI * 2;
+                    double elev = -0.25 + random.nextDouble() * 0.95;
+                    double speed = 1.8 + random.nextDouble() * 3.8;
+                    Vec3 velocity = new Vec3(Math.cos(a) * Math.cos(elev) * speed,
+                            0.8 + Math.sin(elev) * speed,
+                            Math.sin(a) * Math.cos(elev) * speed);
+                    int col = ParticleFx.themeTint(colMode, i, time, customCol);
+                    sparks.add(new Spark(from, velocity, null, 0.75f + random.nextFloat() * 0.65f, col, random.nextInt(9999)));
                 }
             }
         }
 
         if (mode != 0 && mc.player.getDeltaMovement().horizontalDistance() > 0.005) {
-            walkDebt += count * dt;
+            walkDebt += count * 0.85f * dt;
             while (walkDebt >= 1) {
                 walkDebt--;
                 Vec3 base = mc.player.getPosition(pt);
-                Spark s = new Spark(base, Vec3.ZERO, base.add(0, random.nextDouble() * 0.8, 0), 1.2f + random.nextFloat() * 0.6f,
-                        random.nextBoolean() ? Config.from() : Config.to());
+                int seed = random.nextInt(9999);
+                int col = ParticleFx.themeTint(colMode, seed, time, customCol);
+                Spark s = new Spark(base, Vec3.ZERO, base.add(0, 0.15 + random.nextDouble() * 0.65, 0),
+                        1.15f + random.nextFloat() * 0.7f, col, seed);
                 s.angle = random.nextDouble() * Math.PI * 2;
-                s.radius = 0.7 + random.nextDouble() * 0.9;
+                s.radius = 0.55 + random.nextDouble() * 0.85;
                 s.pos = s.center.add(Math.cos(s.angle) * s.radius, 0, Math.sin(s.angle) * s.radius);
+                s.prevPos = s.pos;
                 sparks.add(s);
             }
         }
-        while (sparks.size() > 240) sparks.removeFirst();
+        while (sparks.size() > 280) sparks.removeFirst();
 
-        float drag = (float) Math.exp(-2.8 * dt);
+        float drag = (float) Math.exp(-2.3 * dt);
+        float gravity = (shape == ParticleFx.SNOWFLAKE || shape == ParticleFx.SAKURA) ? 1.15f : 3.9f;
         for (var it = sparks.iterator(); it.hasNext(); ) {
             Spark s = it.next();
             s.age += dt;
@@ -182,19 +206,38 @@ final class WorldFx {
                 it.remove();
                 continue;
             }
+            s.prevPos = s.pos;
             if (s.center == null) {
-                s.velocity = new Vec3(s.velocity.x * drag, s.velocity.y * drag - 4.5 * dt, s.velocity.z * drag);
-                s.pos = s.pos.add(s.velocity.scale(dt));
+                double sway = (shape == ParticleFx.SNOWFLAKE || shape == ParticleFx.SAKURA)
+                        ? Math.sin(time * 3.0 + s.seed) * 0.9 * dt : 0;
+                s.velocity = new Vec3(s.velocity.x * drag, s.velocity.y * drag - gravity * dt, s.velocity.z * drag);
+                s.pos = s.pos.add(s.velocity.scale(dt)).add(sway, 0, -sway * 0.7);
             } else {
-                s.angle += dt * 2.6;
-                s.pos = s.center.add(Math.cos(s.angle) * s.radius, s.age * 0.9, Math.sin(s.angle) * s.radius);
+                s.angle += dt * (shape == ParticleFx.SAKURA ? 1.5 : 2.3);
+                double bob = Math.sin(time * 2.2 + s.seed) * 0.08;
+                s.pos = s.center.add(Math.cos(s.angle) * s.radius, s.age * 0.85 + bob, Math.sin(s.angle) * s.radius);
             }
             if (!visible(mc, s.pos)) continue;
             float[] at = project(s.pos);
             if (at == null) continue;
-            float left = 1 - s.age / s.life, appear = Math.min(1, s.age * 8);
-            float sz = Math.clamp(focal * 0.09f * scale / at[2], 2f, 26f * scale) * (0.5f + 0.5f * left);
-            drawParticle(c, shape, at[0], at[1], sz, s.age * 3 + s.angle, fade(s.color, Math.min(1, left * 1.6f) * appear), glow);
+            float lifeFrac = s.age / s.life;
+            float left = 1f - lifeFrac;
+            float appear = Math.min(1f, s.age * 9f);
+            float twinkle = (float) (0.76 + 0.24 * Math.sin(time * 8.0 + s.seed));
+            float alpha = Math.clamp(Math.min(1f, left * 1.5f) * appear * twinkle, 0f, 1f);
+            int col = colMode == 1 ? ParticleFx.themeTint(1, s.seed, time, customCol) : s.color;
+            float sz = Math.clamp(focal * 0.085f * scale / at[2], 2.2f, 24f * scale) * (0.45f + 0.55f * left) * appear;
+
+            if (shape == ParticleFx.SPARK && s.center == null) {
+                // Velocity-stretched glowing comet streak for juicy hit sparks
+                Vec3 tail = s.pos.subtract(s.velocity.scale(0.055));
+                float[] tp = project(tail);
+                if (tp != null) {
+                    ParticleFx.streak(c, tp[0], tp[1], at[0], at[1], Math.max(1.2f, sz * 0.26f), fade(col, alpha), glow);
+                    continue;
+                }
+            }
+            drawParticle(c, shape, at[0], at[1], sz, s.age * s.spinSpeed + s.angle, fade(col, alpha), glow);
         }
     }
 
@@ -203,37 +246,7 @@ final class WorldFx {
     }
 
     private static void drawParticle(Canvas c, int shape, float x, float y, float sz, double rot, int col, float glow) {
-        float a = ((col >>> 24) & 0xFF) / 255f;
-        if (glow > 0) c.glow(x, y, sz * (1.2f + glow), fade(col, a * 0.6f * glow));
-        switch (shape) {
-            case 0 -> {
-                float st = Math.max(1.3f, sz * 0.16f);
-                for (int i = 0; i < 5; i++) {
-                    double a1 = rot + i * Math.PI * 0.4, a2 = rot + (i + 2) * Math.PI * 0.4;
-                    c.line(st, col, x + (float) Math.cos(a1) * sz, y + (float) Math.sin(a1) * sz, x + (float) Math.cos(a2) * sz, y + (float) Math.sin(a2) * sz);
-                }
-                c.glow(x, y, sz * 0.45f, fade(0xFFFFFFFF, a * 0.85f));
-            }
-            case 2 -> {
-                float st = Math.max(1.4f, sz * 0.18f), cs = (float) Math.cos(rot), sn = (float) Math.sin(rot);
-                c.line(st, col, x - cs * sz, y - sn * sz, x + cs * sz, y + sn * sz);
-                c.line(st, col, x + sn * sz, y - cs * sz, x - sn * sz, y + cs * sz);
-                c.glow(x, y, sz * 0.5f, fade(0xFFFFFFFF, a * 0.9f));
-            }
-            case 3 -> {
-                float st = Math.max(1.2f, sz * 0.15f);
-                for (int i = 0; i < 3; i++) {
-                    double ang = rot + i * Math.PI / 3;
-                    float dx = (float) Math.cos(ang) * sz, dy = (float) Math.sin(ang) * sz;
-                    c.line(st, col, x - dx, y - dy, x + dx, y + dy);
-                }
-                c.glow(x, y, sz * 0.4f, fade(0xFFFFFFFF, a * 0.8f));
-            }
-            default -> {
-                c.glow(x, y, sz, col);
-                c.glow(x, y, sz * 0.42f, fade(0xFFFFFFFF, a * 0.85f));
-            }
-        }
+        ParticleFx.draw(c, shape, x, y, sz, (float) rot, col, glow);
     }
 
     private static void esp(Canvas c, LivingEntity target, float pt) {
@@ -524,62 +537,176 @@ final class WorldFx {
         return 0xFF000000 | (int) m.get("r").value << 16 | (int) m.get("g").value << 8 | (int) m.get("b").value;
     }
 
+    // ==================== JUMP CIRCLE ====================
     private static void jumpCircles(Canvas c, double time) {
         var m = Modules.JUMP_CIRCLE;
-        int mode = m.get("mode").index();
-        double radius = m.get("radius").value;
-        float width = m.get("width").value, life = 800f / m.get("speed").value;
+        int mode = m.getInt("mode", 0);
+        double radius = m.getFloat("radius", 1.8f);
+        float width = m.getFloat("width", 3.5f);
+        float life = 920f / m.getFloat("speed", 1f);
+        boolean fill = m.getBool("fill", true);
         long now = System.currentTimeMillis();
         for (Game.Wave w : Game.waves) {
             float age = (now - w.born()) / life;
-            if (age < 0 || age >= 1.4f) continue;
-            if (mode == 1) {
-                wave(c, w.at(), age, radius, width, time);
-                // the second ring starts later and travels slower
-                wave(c, w.at(), (age - 0.2f) / 1.2f, radius * 0.65, width * 0.7f, time);
-            } else if (mode == 2) {
-                if (age >= 1) continue;
-                double r = 0.3 + (radius - 0.3) * ease(age), turn = age * 2.5 + time;
-                Vec3[] star = new Vec3[10];
-                for (int i = 0; i < 10; i++) {
-                    double a = turn + i * Math.PI / 5, k = i % 2 == 0 ? r : r * 0.45;
-                    star[i] = w.at().add(Math.cos(a) * k, 0, Math.sin(a) * k);
+            if (age < 0 || age >= 1.45f) continue;
+            switch (mode) {
+                case 1 -> { // Double Pulse
+                    wave(c, w.at(), age, radius, width, time, fill);
+                    wave(c, w.at().add(0, 0.025, 0), (age - 0.18f) / 1.15f, radius * 0.68, width * 0.78f, time + 0.5, fill);
+                    ringSparks(c, w.at(), age, radius, 8, ParticleFx.ORB, time, w.born());
                 }
-                for (int i = 0; i < 10; i++) {
-                    int col = waveColor(i / 10f, time);
-                    segment(c, star[i], star[(i + 1) % 10], width * 3.5f, fade(col, 0.2f * (1 - age)));
-                    segment(c, star[i], star[(i + 1) % 10], width, fade(col, 1 - age));
+                case 2 -> { // Nova Star
+                    if (age >= 1.05f) continue;
+                    float k = Math.min(1f, age);
+                    float fadeOut = (float) Math.pow(1f - k, 1.35);
+                    double r = 0.25 + (radius - 0.25) * easeOutCubic(k);
+                    double turn = age * 1.9 + time * 0.6;
+                    if (fill) fillWorldCircle(c, w.at(), r * 0.82, fade(waveColor(0.5f, time), fadeOut * 0.16f));
+                    int pts = 16; // 8-point radiant nova
+                    Vec3[] star = new Vec3[pts];
+                    for (int i = 0; i < pts; i++) {
+                        double a = turn + i * Math.PI / 8.0;
+                        double rr = i % 2 == 0 ? r * 1.08 : r * 0.48;
+                        star[i] = w.at().add(Math.cos(a) * rr, 0.02, Math.sin(a) * rr);
+                    }
+                    for (int i = 0; i < pts; i++) {
+                        int col = waveColor(i / (float) pts, time);
+                        segment(c, star[i], star[(i + 1) % pts], width * 2.8f, fade(col, 0.24f * fadeOut));
+                        segment(c, star[i], star[(i + 1) % pts], width * 0.9f, fade(col, 0.92f * fadeOut));
+                        segment(c, star[i], star[(i + 1) % pts], Math.max(0.8f, width * 0.35f), fade(0xFFFFFFFF, 0.75f * fadeOut));
+                        if (i % 2 == 0) {
+                            float[] tip = project(star[i]);
+                            if (tip != null) ParticleFx.draw(c, ParticleFx.STAR, tip[0], tip[1],
+                                    Math.clamp(focal * 0.08f / tip[2], 2.5f, 16f) * fadeOut, (float) (age * 3 + i), fade(col, fadeOut), 0.9f);
+                        }
+                    }
                 }
-            } else if (age < 1) {
-                wave(c, w.at(), age, radius, width, time);
-                for (int tail = 1; tail <= 4; tail++) {
-                    float t = age - tail * 0.05f;
-                    if (t > 0) circle(c, w.at(), 0.3 + (radius - 0.3) * ease(t), width * 0.6f, fade(waveColor(0.5f, time), (1 - age) * (0.3f - tail * 0.05f)));
+                case 3 -> { // Sakura Petal Ring
+                    if (age >= 1.15f) continue;
+                    float k = Math.min(1f, age / 1.15f);
+                    float fadeOut = 1f - k;
+                    double r = 0.25 + (radius - 0.25) * easeOutCubic(k);
+                    if (fill) fillWorldCircle(c, w.at(), r * 0.92, fade(0xFFFF9BD0, fadeOut * 0.14f));
+                    wave(c, w.at(), k, radius, width * 0.85f, time, false);
+                    for (int i = 0; i < 14; i++) {
+                        double ang = i * (Math.PI * 2 / 14.0) + k * 2.2 + (w.born() % 7);
+                        double pr = r * (0.65 + (i % 3) * 0.22);
+                        double py = k * (0.65 + (i % 4) * 0.22) + Math.sin(k * 6 + i) * 0.06;
+                        float[] sp = project(w.at().add(Math.cos(ang) * pr, py, Math.sin(ang) * pr));
+                        if (sp != null) {
+                            int pc = ParticleFx.sakuraTint(i);
+                            float sz = Math.clamp(focal * 0.095f / sp[2], 2.5f, 15f) * (0.5f + 0.5f * fadeOut);
+                            ParticleFx.draw(c, ParticleFx.SAKURA, sp[0], sp[1], sz, (float) (k * 4 + i), fade(pc, fadeOut * 0.95f), 0.75f);
+                        }
+                    }
+                }
+                case 4 -> { // Runic Sacred Circle
+                    if (age >= 1.2f) continue;
+                    float k = Math.min(1f, age / 1.2f);
+                    float fadeOut = (float) Math.pow(1f - k, 1.2);
+                    double r = 0.3 + (radius - 0.3) * easeOutCubic(k);
+                    if (fill) fillWorldCircle(c, w.at(), r, fade(waveColor(0.25f, time), fadeOut * 0.16f));
+                    wave(c, w.at(), k, radius, width * 0.95f, time, false);
+                    circle(c, w.at().add(0, 0.02, 0), r * 0.78, Math.max(1.0f, width * 0.55f), fade(waveColor(0.75f, time), fadeOut * 0.8f));
+                    // Rotating hexagram (2 counter-oriented inscribed triangles)
+                    for (int tri = 0; tri < 2; tri++) {
+                        double off = (tri == 0 ? time * 0.9 + k * 1.4 : -time * 0.9 - k * 1.4) + tri * Math.PI;
+                        Vec3[] v = new Vec3[3];
+                        for (int i = 0; i < 3; i++) {
+                            double a = off + i * Math.PI * 2 / 3.0;
+                            v[i] = w.at().add(Math.cos(a) * r * 0.78, 0.025, Math.sin(a) * r * 0.78);
+                        }
+                        int col = waveColor(tri * 0.5f, time);
+                        for (int i = 0; i < 3; i++) {
+                            segment(c, v[i], v[(i + 1) % 3], width * 2.2f, fade(col, 0.22f * fadeOut));
+                            segment(c, v[i], v[(i + 1) % 3], Math.max(1.0f, width * 0.65f), fade(0xFFFFFFFF, 0.72f * fadeOut));
+                        }
+                    }
+                    // Glowing rune notches around perimeter
+                    for (int i = 0; i < 12; i++) {
+                        double a = i * Math.PI / 6.0 + k * 0.8;
+                        Vec3 inner = w.at().add(Math.cos(a) * r * 0.82, 0.02, Math.sin(a) * r * 0.82);
+                        Vec3 outer = w.at().add(Math.cos(a) * r * 0.96, 0.02, Math.sin(a) * r * 0.96);
+                        segment(c, inner, outer, Math.max(1.0f, width * 0.55f), fade(waveColor(i / 12f, time), fadeOut * 0.85f));
+                    }
+                    ringSparks(c, w.at(), k, radius * 0.9, 6, ParticleFx.STAR, time, w.born());
+                }
+                default -> { // Neon Wave (upgraded)
+                    if (age >= 1.05f) continue;
+                    wave(c, w.at(), Math.min(1f, age), radius, width, time, fill);
+                    for (int tail = 1; tail <= 3; tail++) {
+                        float t = age - tail * 0.06f;
+                        if (t > 0 && t < 1) {
+                            double tr = 0.25 + (radius - 0.25) * easeOutCubic(t);
+                            circle(c, w.at().add(0, 0.015 * tail, 0), tr, Math.max(0.8f, width * 0.55f),
+                                    fade(waveColor(0.25f * tail, time), (1 - age) * (0.36f - tail * 0.07f)));
+                        }
+                    }
+                    ringSparks(c, w.at(), age, radius, 10, ParticleFx.STAR, time, w.born());
                 }
             }
         }
     }
 
     private static double ease(float t) { return 1 - (1 - t) * (1 - t); }
+    private static double easeOutCubic(float t) { double u = 1.0 - t; return 1.0 - u * u * u; }
 
-    private static void wave(Canvas c, Vec3 at, float age, double radius, float width, double time) {
+    private static void fillWorldCircle(Canvas c, Vec3 at, double radius, int argb) {
+        if (radius <= 0.05 || ((argb >>> 24) & 0xFF) <= 1) return;
+        int segs = 36;
+        float[] pts = new float[segs * 2];
+        int valid = 0;
+        for (int i = 0; i < segs; i++) {
+            double a = i * Math.PI * 2 / segs;
+            float[] s = project(at.add(Math.cos(a) * radius, 0.015, Math.sin(a) * radius));
+            if (s == null) return;
+            pts[valid++] = s[0];
+            pts[valid++] = s[1];
+        }
+        c.fillPoly(argb, pts);
+    }
+
+    private static void ringSparks(Canvas c, Vec3 at, float age, double radius, int count, int shape, double time, long seed) {
+        if (age <= 0 || age >= 1) return;
+        float fadeOut = (float) Math.pow(1f - age, 1.4);
+        double r = 0.25 + (radius - 0.25) * easeOutCubic(age);
+        for (int i = 0; i < count; i++) {
+            double ang = i * (Math.PI * 2 / count) + (seed % 11) * 0.5 + age * 1.1;
+            double y = age * (0.35 + (i % 3) * 0.22);
+            float[] s = project(at.add(Math.cos(ang) * r, y, Math.sin(ang) * r));
+            if (s != null) {
+                int col = waveColor(i / (float) count, time);
+                float sz = Math.clamp(focal * 0.065f / s[2], 1.8f, 11f) * fadeOut;
+                ParticleFx.draw(c, shape, s[0], s[1], sz, (float) (age * 4 + i), fade(col, fadeOut * 0.9f), 0.85f);
+            }
+        }
+    }
+
+    private static void wave(Canvas c, Vec3 at, float age, double radius, float width, double time, boolean fill) {
         if (age < 0 || age >= 1) return;
-        double r = 0.3 + (radius - 0.3) * ease(age);
-        Vec3 last = at.add(r, 0, 0);
-        for (int i = 1; i <= 48; i++) {
-            double a = i * Math.PI / 24;
-            Vec3 next = at.add(Math.cos(a) * r, 0, Math.sin(a) * r);
-            int col = waveColor(i / 48f, time);
-            segment(c, last, next, width * 3, fade(col, 0.2f * (1 - age)));
-            segment(c, last, next, width, fade(col, 1 - age));
+        float fadeOut = (float) Math.pow(1f - age, 1.25);
+        double r = 0.25 + (radius - 0.25) * easeOutCubic(age);
+        if (fill) {
+            fillWorldCircle(c, at, r, fade(waveColor(0.5f, time), fadeOut * 0.14f));
+            fillWorldCircle(c, at, r * 0.58, fade(waveColor(0.1f, time), fadeOut * 0.10f));
+        }
+        int segs = 64;
+        Vec3 last = at.add(r, 0.018, 0);
+        for (int i = 1; i <= segs; i++) {
+            double a = i * Math.PI * 2 / segs;
+            Vec3 next = at.add(Math.cos(a) * r, 0.018, Math.sin(a) * r);
+            int col = waveColor(i / (float) segs, time);
+            segment(c, last, next, width * 3.4f, fade(col, 0.18f * fadeOut));
+            segment(c, last, next, width * 1.4f, fade(col, 0.58f * fadeOut));
+            segment(c, last, next, Math.max(0.8f, width * 0.55f), fade(0xFFFFFFFF, 0.82f * fadeOut));
             last = next;
         }
     }
 
     private static int waveColor(float t, double time) {
         var m = Modules.JUMP_CIRCLE;
-        return switch (m.get("color").index()) {
-            case 1 -> 0xFF000000 | java.awt.Color.HSBtoRGB((float) ((time * 0.3 + t) % 1.0), 0.75f, 1f);
+        return switch (m.getInt("color", 0)) {
+            case 1 -> 0xFF000000 | java.awt.Color.HSBtoRGB((float) ((time * 0.3 + t) % 1.0), 0.78f, 1f);
             case 2 -> custom(m);
             // there and back, so the gradient has no seam on a closed ring
             default -> lerp(Config.from(), Config.to(), 1 - Math.abs(t * 2 - 1));
@@ -782,15 +909,15 @@ final class WorldFx {
         }
     }
 
-    // ==================== KILL EFFECT (incl. 3D DRONE) ====================
+    // ==================== KILL EFFECT (5 CINEMATIC MODES) ====================
     private static void killEffects(Canvas c, double time) {
         if (Game.killEvents.isEmpty()) return;
         var m = Modules.KILL_EFFECT;
-        float sc = m.getFloat("scale", 100f) / 100f;
+        float sc = m.getFloat("scale", 105f) / 100f;
         long now = System.currentTimeMillis();
         for (Game.KillEvent ev : Game.killEvents) {
             float age = (now - ev.born()) / 1000f;
-            if (age < 0 || age > 3.5f) continue;
+            if (age < 0 || age > 3.6f) continue;
             int col1, col2;
             switch (m.getInt("color", 0)) {
                 case 1 -> {
@@ -798,105 +925,129 @@ final class WorldFx {
                     col1 = 0xFF000000 | java.awt.Color.HSBtoRGB(h, 0.85f, 1f);
                     col2 = 0xFF000000 | java.awt.Color.HSBtoRGB((h + 0.22f) % 1f, 0.85f, 1f);
                 }
-                case 2 -> { col1 = custom(m); col2 = lerp(col1, 0xFFFFFFFF, 0.35f); }
+                case 2 -> { col1 = custom(m); col2 = lerp(col1, 0xFFFFFFFF, 0.38f); }
                 default -> { col1 = Config.from(); col2 = Config.to(); }
             }
             switch (ev.mode()) {
-                case 1 -> killLightning(c, ev.pos(), age, sc, col1, col2);
+                case 1 -> killLightning(c, ev.pos(), age, sc, col1, col2, ev.born());
                 case 2 -> killAscension(c, ev.pos(), age, sc, col1, col2);
                 case 3 -> killFirework(c, ev.pos(), age, sc, col1, col2, ev.born());
+                case 4 -> killVortex(c, ev.pos(), age, sc, col1, col2, ev.born());
                 default -> killDrone(c, ev.pos(), age, sc, col1, col2, ev.born());
             }
         }
     }
 
+    private static void drawLightPillar(Canvas c, Vec3 base, double height, double halfW, int bottomCol, int topCol) {
+        float[] bl = project(base.add(-halfW, 0, 0)), br = project(base.add(halfW, 0, 0));
+        float[] tl = project(base.add(-halfW, height, 0)), tr = project(base.add(halfW, height, 0));
+        if (bl != null && br != null && tl != null && tr != null) {
+            c.gradQuad(bottomCol, topCol, bl[0], bl[1], br[0], br[1], tr[0], tr[1], tl[0], tl[1]);
+        }
+        float[] bl2 = project(base.add(0, 0, -halfW)), br2 = project(base.add(0, 0, halfW));
+        float[] tl2 = project(base.add(0, height, -halfW)), tr2 = project(base.add(0, height, halfW));
+        if (bl2 != null && br2 != null && tl2 != null && tr2 != null) {
+            c.gradQuad(bottomCol, topCol, bl2[0], bl2[1], br2[0], br2[1], tr2[0], tr2[1], tl2[0], tl2[1]);
+        }
+    }
+
     private static void killDrone(Canvas c, Vec3 target, float age, float sc, int col1, int col2, long seed) {
         double angle = (seed % 360) * Math.PI / 180.0;
-        Vec3 start = target.add(Math.cos(angle) * 6.5 * sc, 9.5 * sc, Math.sin(angle) * 6.5 * sc);
-        Vec3 ctrl = target.add(Math.cos(angle) * 2.2 * sc, 7.2 * sc, Math.sin(angle) * 2.2 * sc);
-        float diveDur = 1.15f;
+        Vec3 start = target.add(Math.cos(angle) * 6.8 * sc, 9.8 * sc, Math.sin(angle) * 6.8 * sc);
+        Vec3 ctrl = target.add(Math.cos(angle) * 2.0 * sc, 7.6 * sc, Math.sin(angle) * 2.0 * sc);
+        float diveDur = 1.08f;
 
         if (age < diveDur) {
             float t = Math.clamp(age / diveDur, 0f, 1f);
-            float e = t * t * (0.4f + 0.6f * t); // accelerating dive curve
-            // Luminous bezier trail behind the diving drone
-            for (int i = 1; i <= 14; i++) {
-                float tp = Math.max(0f, e - i * 0.032f);
-                float tq = Math.max(0f, e - (i - 1) * 0.032f);
-                float k = 1f - i / 15f;
+            float e = t * t * (0.35f + 0.65f * t);
+            Vec3 pos = quadBezier(start, ctrl, target.add(0, 0.25, 0), e);
+            // Smooth glowing jet trail
+            for (int i = 1; i <= 18; i++) {
+                float tp = Math.max(0f, e - i * 0.028f);
+                float tq = Math.max(0f, e - (i - 1) * 0.028f);
+                float k = 1f - i / 19f;
                 Vec3 p0 = quadBezier(start, ctrl, target.add(0, 0.25, 0), tp);
                 Vec3 p1 = quadBezier(start, ctrl, target.add(0, 0.25, 0), tq);
-                neon(c, 0.045 * sc * k, lerp(col2, 0xFFFF5A1F, k), 0.85f * k, p0, p1);
+                neon(c, 0.065 * sc * k, lerp(col2, 0xFFFF6A1A, k), 0.78f * k, p0, p1);
             }
 
-            Vec3 pos = quadBezier(start, ctrl, target.add(0, 0.25, 0), e);
             Vec3 ahead = quadBezier(start, ctrl, target.add(0, 0.25, 0), Math.min(1f, e + 0.04f));
             Vec3 dir = ahead.subtract(pos).normalize();
             Vec3 side = new Vec3(-dir.z, 0, dir.x);
-            if (side.lengthSqr() < 1e-4) side = new Vec3(1, 0, 0);
-            else side = side.normalize();
+            side = side.lengthSqr() < 1e-4 ? new Vec3(1, 0, 0) : side.normalize();
             Vec3 upVec = side.cross(dir).normalize();
 
-            double rBody = 0.24 * sc;
-            double armLen = 0.62 * sc;
-            // Draw drone 4 arms and spinning propellers
+            // Red targeting laser cone onto ground
+            segment(c, pos, target.add(0, 0.05, 0), 1.4f, fade(0xFFFF2436, 0.28f + 0.45f * t));
+            double lockR = (1.65 - 0.95 * t) * sc;
+            fillWorldCircle(c, target, lockR, fade(0xFFFF1E2E, 0.08f + 0.14f * t));
+            circle(c, target.add(0, 0.04, 0), lockR, 2.2f, fade(0xFFFF2436, 0.45f + 0.5f * t));
+            for (int i = 0; i < 4; i++) {
+                double a = i * Math.PI / 2 + age * 2.5;
+                segment(c, target.add(Math.cos(a) * lockR * 0.7, 0.045, Math.sin(a) * lockR * 0.7),
+                        target.add(Math.cos(a) * lockR * 1.15, 0.045, Math.sin(a) * lockR * 1.15), 2.0f, fade(0xFFFF4D5A, 0.7f * t));
+            }
+
+            // Sleek quadcopter body + blurred spinning rotor discs
+            double armLen = 0.65 * sc;
             for (int i = 0; i < 4; i++) {
                 double a = Math.PI / 4 + i * Math.PI / 2;
                 Vec3 tip = pos.add(dir.scale(Math.cos(a) * armLen)).add(side.scale(Math.sin(a) * armLen));
-                neon(c, 0.055 * sc, 0xFF282C38, 0.96f, pos, tip);
-                segment(c, pos, tip, Math.max(1.8f, 2.5f * sc), fade(col1, 0.85f));
-                // Spinning rotor blades
-                double rot = age * 28.0 + i * 1.1;
-                double pr = 0.26 * sc;
-                Vec3 bladeA = tip.add(dir.scale(Math.cos(rot) * pr)).add(side.scale(Math.sin(rot) * pr));
-                Vec3 bladeB = tip.subtract(dir.scale(Math.cos(rot) * pr)).subtract(side.scale(Math.sin(rot) * pr));
-                segment(c, bladeA, bladeB, Math.max(1.4f, 2.0f * sc), fade(0xFFE2E8F0, 0.85f));
-                Vec3 bladeC = tip.add(dir.scale(-Math.sin(rot) * pr)).add(side.scale(Math.cos(rot) * pr));
-                Vec3 bladeD = tip.subtract(dir.scale(-Math.sin(rot) * pr)).subtract(side.scale(Math.cos(rot) * pr));
-                segment(c, bladeC, bladeD, Math.max(1.0f, 1.4f * sc), fade(col2, 0.55f));
-                orb(c, tip.add(upVec.scale(0.05 * sc)), 0.04 * sc, col2, 0.9f);
+                neon(c, 0.05 * sc, col1, 0.85f, pos, tip);
+                float[] tp = project(tip.add(upVec.scale(0.04 * sc)));
+                if (tp != null) {
+                    float discR = Math.clamp(focal * 0.30f * sc / tp[2], 6f, 44f);
+                    c.fillDisc(tp[0], tp[1], discR, discR * 0.38f, (float) (age * 20), fade(col2, 0.42f), col2 & 0x00FFFFFF);
+                    c.ring(tp[0], tp[1], discR * 0.92f, 1.2f, fade(0xFFEAF2FF, 0.45f));
+                }
+                orb(c, tip, 0.05 * sc, 0xFFFFFFFF, 0.9f);
             }
-            // Drone chassis core
-            orb(c, pos, rBody * 0.65, 0xFF1E222B, 0.95f);
-            neon(c, 0.06 * sc, col1, 0.95f, pos.subtract(dir.scale(rBody * 0.9)), pos.add(dir.scale(rBody * 0.9)));
-            // Blinking red tactical LED indicator
-            boolean ledOn = ((int) (age * 16)) % 2 == 0;
-            Vec3 nose = pos.add(dir.scale(rBody * 0.95)).add(upVec.scale(0.06 * sc));
-            orb(c, nose, 0.075 * sc, ledOn ? 0xFFFF1E2E : 0xFF5A0B12, ledOn ? 1.0f : 0.45f);
-            // Ground target lock ring
-            double lockR = (1.6 - 0.9 * t) * sc;
-            circle(c, target.add(0, 0.04, 0), lockR, 2.0f, fade(0xFFFF2E3A, 0.35f + 0.5f * t));
+            orb(c, pos, 0.16 * sc, col1, 0.9f);
+            boolean ledOn = ((int) (age * 18)) % 2 == 0;
+            Vec3 nose = pos.add(dir.scale(0.24 * sc)).add(upVec.scale(0.06 * sc));
+            orb(c, nose, 0.095 * sc, ledOn ? 0xFFFF1E2E : 0xFF6B0F1A, ledOn ? 1.0f : 0.45f);
         } else {
-            // Impact explosion: fiery-neon flash + ground shockwave ring + flying sparks & stars
-            float exp = Math.clamp((age - diveDur) / 1.4f, 0f, 1f);
-            float inv = 1f - exp;
+            // Multi-stage fiery-neon detonation
+            float exp = Math.clamp((age - diveDur) / 1.55f, 0f, 1f);
+            float inv = (float) Math.pow(1f - exp, 1.2);
             Vec3 boom = target.add(0, 0.35, 0);
             float[] center = project(boom);
-            if (center != null && exp < 0.6f) {
-                float fk = 1f - exp / 0.6f;
-                float fr = Math.clamp(focal * (2.6f * sc * (0.4f + exp)) / center[2], 14f, 220f);
-                c.glow(center[0], center[1], fr * 1.4f, fade(0xFFFF4500, 0.72f * fk * fk));
-                c.glow(center[0], center[1], fr * 0.9f, fade(col1, 0.8f * fk));
-                c.glow(center[0], center[1], fr * 0.45f, fade(0xFFFFFFFF, 0.95f * fk));
+            if (center != null && exp < 0.7f) {
+                float fk = 1f - exp / 0.7f;
+                float fr = Math.clamp(focal * (3.1f * sc * (0.35f + exp)) / center[2], 18f, 260f);
+                c.glow(center[0], center[1], fr * 1.5f, fade(0xFFFF4500, 0.65f * fk * fk));
+                c.glow(center[0], center[1], fr * 0.95f, fade(0xFFFFA530, 0.78f * fk));
+                c.glow(center[0], center[1], fr * 0.50f, fade(0xFFFFFFFF, 0.98f * fk * fk));
             }
-            // Ground shockwave rings
-            double ringR = (0.3 + ease(exp) * 3.8) * sc;
-            circle(c, target.add(0, 0.05, 0), ringR, 4.5f * inv + 1.0f, fade(0xFFFF6A1A, 0.85f * inv));
-            circle(c, target.add(0, 0.08, 0), ringR * 0.72, 3.0f * inv + 0.8f, fade(col2, 0.9f * inv));
-            // Scattering sparks and stars with gravity
+            // Radiant shock column + dual ground shockwaves
+            drawLightPillar(c, target, 4.8 * sc * (0.4 + exp * 0.6), 0.85 * sc * (0.5 + exp),
+                    fade(0xFFFF7A20, 0.42f * inv * inv), 0x00FF7A20);
+            double r1 = (0.35 + easeOutCubic(exp) * 4.4) * sc;
+            fillWorldCircle(c, target, r1, fade(0xFFFF5A1A, 0.22f * inv));
+            circle(c, target.add(0, 0.05, 0), r1, 4.8f * inv + 1.0f, fade(0xFFFF7A1A, 0.92f * inv));
+            circle(c, target.add(0, 0.09, 0), r1 * 0.72, 3.2f * inv + 0.8f, fade(col2, 0.9f * inv));
+
+            // Velocity-stretched glowing sparks & rising embers
             java.util.Random rnd = new java.util.Random(seed * 31L + 7);
-            for (int i = 0; i < 28; i++) {
+            for (int i = 0; i < 34; i++) {
                 double a = rnd.nextDouble() * Math.PI * 2;
-                double spd = (1.6 + rnd.nextDouble() * 4.2) * sc;
-                double vy = (2.2 + rnd.nextDouble() * 4.8) * sc;
-                double px = target.x + Math.cos(a) * spd * exp * 1.2;
-                double py = Math.max(target.y + 0.06, target.y + 0.3 + vy * exp - 5.2 * exp * exp);
-                double pz = target.z + Math.sin(a) * spd * exp * 1.2;
+                double spd = (1.8 + rnd.nextDouble() * 4.8) * sc;
+                double vy = (2.8 + rnd.nextDouble() * 5.2) * sc;
+                double px = target.x + Math.cos(a) * spd * exp * 1.25;
+                double py = Math.max(target.y + 0.06, target.y + 0.28 + vy * exp - 5.0 * exp * exp);
+                double pz = target.z + Math.sin(a) * spd * exp * 1.25;
+                float tPrev = Math.max(0f, exp - 0.07f);
+                double qx = target.x + Math.cos(a) * spd * tPrev * 1.25;
+                double qy = Math.max(target.y + 0.06, target.y + 0.28 + vy * tPrev - 5.0 * tPrev * tPrev);
+                double qz = target.z + Math.sin(a) * spd * tPrev * 1.25;
                 float[] s = project(new Vec3(px, py, pz));
-                if (s != null) {
-                    int sparkCol = i % 3 == 0 ? 0xFFFF8C24 : (i % 2 == 0 ? col1 : col2);
-                    float sz = Math.clamp(focal * 0.09f * sc / s[2], 2f, 18f) * inv;
-                    drawParticle(c, i % 3 == 0 ? 0 : 2, s[0], s[1], sz, age * 5 + i, fade(sparkCol, inv), 0.75f);
+                float[] t0 = project(new Vec3(qx, qy, qz));
+                int sparkCol = i % 3 == 0 ? 0xFFFFB038 : (i % 2 == 0 ? col1 : col2);
+                if (s != null && t0 != null && i < 20) {
+                    ParticleFx.streak(c, t0[0], t0[1], s[0], s[1], Math.max(1.2f, 3.4f * inv), fade(sparkCol, inv), 0.9f);
+                } else if (s != null) {
+                    float sz = Math.clamp(focal * 0.095f * sc / s[2], 2.2f, 18f) * inv;
+                    ParticleFx.draw(c, i % 2 == 0 ? ParticleFx.STAR : ParticleFx.ORB, s[0], s[1], sz, age * 4 + i, fade(sparkCol, inv), 0.95f);
                 }
             }
         }
@@ -907,67 +1058,182 @@ final class WorldFx {
         return p0.scale(u * u).add(p1.scale(2 * u * t)).add(p2.scale(t * t));
     }
 
-    private static void killLightning(Canvas c, Vec3 target, float age, float sc, int col1, int col2) {
-        if (age > 0.9f) return;
-        float inv = 1f - age / 0.9f;
-        java.util.Random rnd = new java.util.Random((long) (age * 18) * 1337L + 17);
-        int segs = 12;
-        Vec3 last = target.add(0, 14.0 * sc, 0);
+    private static void killLightning(Canvas c, Vec3 target, float age, float sc, int col1, int col2, long seed) {
+        if (age > 1.15f) return;
+        float inv = (float) Math.pow(1f - age / 1.15f, 1.3);
+        // Bright sky light pillar flash
+        drawLightPillar(c, target, 14.0 * sc, 0.95 * sc * inv, fade(col1, 0.42f * inv * inv), col2 & 0x00FFFFFF);
+
+        java.util.Random rnd = new java.util.Random(((long) (age * 16) * 1337L) ^ seed);
+        int segs = 13;
+        Vec3 last = target.add(0, 15.0 * sc, 0);
         for (int i = 1; i <= segs; i++) {
             float t = (float) i / segs;
-            double j = (i == segs) ? 0 : 0.55 * sc;
-            Vec3 next = target.add((rnd.nextDouble() - 0.5) * j * 2, (14.0 * (1f - t)) * sc, (rnd.nextDouble() - 0.5) * j * 2);
-            neon(c, 0.09 * sc * inv, lerp(col1, col2, t), inv, last, next);
-            segment(c, last, next, Math.max(1.2f, 3.0f * inv), fade(0xFFFFFFFF, inv));
+            double j = (i == segs) ? 0 : 0.62 * sc;
+            Vec3 next = target.add((rnd.nextDouble() - 0.5) * j * 2, (15.0 * (1f - t)) * sc, (rnd.nextDouble() - 0.5) * j * 2);
+            neon(c, 0.12 * sc * inv, lerp(col1, col2, t), inv, last, next);
+            segment(c, last, next, Math.max(1.4f, 3.6f * inv), fade(0xFFFFFFFF, inv));
+            // Forked secondary lightning branches
+            if (i >= 3 && i <= 9 && i % 2 == 1) {
+                Vec3 bp = next;
+                double ang = rnd.nextDouble() * Math.PI * 2;
+                for (int b = 0; b < 3; b++) {
+                    Vec3 bn = bp.add(Math.cos(ang) * 0.85 * sc + (rnd.nextDouble() - 0.5) * 0.3,
+                            -(0.9 + rnd.nextDouble() * 0.6) * sc,
+                            Math.sin(ang) * 0.85 * sc + (rnd.nextDouble() - 0.5) * 0.3);
+                    neon(c, 0.055 * sc * inv, col2, inv * 0.72f, bp, bn);
+                    segment(c, bp, bn, Math.max(0.8f, 1.5f * inv), fade(0xFFFFFFFF, inv * 0.65f));
+                    bp = bn;
+                }
+            }
             last = next;
         }
-        circle(c, target.add(0, 0.05, 0), (0.25 + (1 - inv) * 2.8) * sc, 3.5f * inv + 0.8f, fade(col2, inv));
+        // Impact bloom + scorch shockwave + electric sparks
+        float[] hitPt = project(target.add(0, 0.25, 0));
+        if (hitPt != null) {
+            float fr = Math.clamp(focal * 1.9f * sc / hitPt[2], 14f, 180f) * inv;
+            c.glow(hitPt[0], hitPt[1], fr * 1.3f, fade(col1, 0.65f * inv));
+            c.glow(hitPt[0], hitPt[1], fr * 0.55f, fade(0xFFFFFFFF, 0.95f * inv));
+        }
+        double ringR = (0.28 + easeOutCubic(1f - inv) * 3.4) * sc;
+        fillWorldCircle(c, target, ringR * 0.85, fade(col1, 0.16f * inv));
+        circle(c, target.add(0, 0.05, 0), ringR, 4.0f * inv + 0.8f, fade(col2, inv));
+        for (int i = 0; i < 16; i++) {
+            double a = rnd.nextDouble() * Math.PI * 2;
+            double d = (0.5 + (1f - inv) * 2.8) * sc * (0.5 + rnd.nextDouble() * 0.8);
+            double py = target.y + 0.12 + Math.sin(rnd.nextDouble() * Math.PI) * 1.8 * sc * inv;
+            float[] sp = project(new Vec3(target.x + Math.cos(a) * d, py, target.z + Math.sin(a) * d));
+            if (sp != null) ParticleFx.draw(c, ParticleFx.STAR, sp[0], sp[1],
+                    Math.clamp(focal * 0.08f * sc / sp[2], 2f, 13f) * inv, age * 8 + i, fade(col2, inv), 0.95f);
+        }
     }
 
     private static void killAscension(Canvas c, Vec3 target, float age, float sc, int col1, int col2) {
-        if (age > 2.2f) return;
-        float t = age / 2.2f, inv = 1f - t;
-        double y = target.y + 0.4 + Math.pow(t, 1.3) * 8.5 * sc;
-        Vec3 soul = new Vec3(target.x + Math.sin(age * 4) * 0.25 * sc, y, target.z + Math.cos(age * 4) * 0.25 * sc);
-        for (int i = 1; i <= 18; i++) {
-            float pt = Math.max(0f, t - i * 0.018f);
-            float k = 1f - i / 19f;
-            double ty = target.y + 0.4 + Math.pow(pt, 1.3) * 8.5 * sc;
-            Vec3 tr = new Vec3(target.x + Math.sin((pt * 2.2) * 4) * 0.25 * sc, ty, target.z + Math.cos((pt * 2.2) * 4) * 0.25 * sc);
-            orb(c, tr, 0.14 * sc * k, lerp(col1, col2, k), k * inv);
+        if (age > 2.4f) return;
+        float t = age / 2.4f;
+        float inv = (float) Math.pow(1f - t, 1.1);
+        float enter = Math.min(1f, t * 5f);
+        // Radiant ascending light column
+        drawLightPillar(c, target, 10.5 * sc * enter, (0.58 + 0.25 * (1f - t)) * sc,
+                fade(col1, 0.36f * inv), col2 & 0x00FFFFFF);
+        fillWorldCircle(c, target, (1.1 + t * 1.8) * sc, fade(col1, 0.18f * inv));
+
+        // 3 ascending halo rings pulsing upward
+        for (int i = 0; i < 3; i++) {
+            float rt = (t * 1.45f - i * 0.24f);
+            if (rt <= 0 || rt >= 1) continue;
+            float rf = (float) Math.pow(1f - rt, 1.3);
+            double ry = target.y + 0.15 + rt * 7.8 * sc;
+            double rr = (0.55 + easeOutCubic(rt) * 1.1) * sc;
+            circle(c, new Vec3(target.x, ry, target.z), rr, 3.0f * rf + 0.8f, fade(lerp(col1, col2, i / 2f), rf));
         }
-        orb(c, soul, 0.24 * sc, 0xFFFFFFFF, inv);
+
+        // Spiraling star ribbon + glowing soul orb
+        double y = target.y + 0.4 + Math.pow(t, 1.2) * 8.8 * sc;
+        Vec3 soul = new Vec3(target.x + Math.sin(age * 4.5) * 0.32 * sc, y, target.z + Math.cos(age * 4.5) * 0.32 * sc);
+        for (int i = 1; i <= 22; i++) {
+            float pt = Math.max(0f, t - i * 0.017f);
+            float k = 1f - i / 23f;
+            double ty = target.y + 0.4 + Math.pow(pt, 1.2) * 8.8 * sc;
+            Vec3 tr = new Vec3(target.x + Math.sin((pt * 2.4) * 4.5) * 0.32 * sc, ty, target.z + Math.cos((pt * 2.4) * 4.5) * 0.32 * sc);
+            float[] sp = project(tr);
+            if (sp != null) ParticleFx.draw(c, i % 3 == 0 ? ParticleFx.STAR : ParticleFx.ORB, sp[0], sp[1],
+                    Math.clamp(focal * 0.11f * sc * k / sp[2], 2f, 16f), age * 3 + i, fade(lerp(col1, col2, k), k * inv), 0.9f);
+        }
+        float[] spSoul = project(soul);
+        if (spSoul != null) ParticleFx.draw(c, ParticleFx.ORB, spSoul[0], spSoul[1],
+                Math.clamp(focal * 0.24f * sc / spSoul[2], 5f, 34f) * (0.6f + 0.4f * inv), age * 2, fade(0xFFFFFFFF, inv), 1.2f);
     }
 
     private static void killFirework(Canvas c, Vec3 target, float age, float sc, int col1, int col2, long seed) {
-        float launch = 0.55f;
-        Vec3 burst = target.add(0, 4.2 * sc, 0);
+        float launch = 0.52f;
+        Vec3 burst = target.add(0, 4.4 * sc, 0);
         if (age < launch) {
             float t = age / launch;
-            Vec3 rocket = target.lerp(burst, ease(t));
-            orb(c, rocket, 0.12 * sc, 0xFFFFFFFF, 1f);
-            for (int i = 1; i <= 6; i++) {
-                Vec3 tr = target.lerp(burst, ease(Math.max(0f, t - i * 0.06f)));
-                orb(c, tr, 0.07 * sc * (1 - i / 7f), col1, 0.7f * (1 - i / 7f));
-            }
+            Vec3 rocket = target.lerp(burst, easeOutCubic(t));
+            Vec3 prev = target.lerp(burst, easeOutCubic(Math.max(0f, t - 0.16f)));
+            float[] s0 = project(prev), s1 = project(rocket);
+            if (s0 != null && s1 != null) ParticleFx.streak(c, s0[0], s0[1], s1[0], s1[1], 3.2f, fade(col1, 0.95f), 1.0f);
+            orb(c, rocket, 0.14 * sc, 0xFFFFFFFF, 1f);
         } else {
-            float exp = Math.clamp((age - launch) / 1.8f, 0f, 1f);
-            float inv = 1f - exp;
+            float exp = Math.clamp((age - launch) / 2.0f, 0f, 1f);
+            float inv = (float) Math.pow(1f - exp, 1.25);
+            float[] bc = project(burst);
+            if (bc != null && exp < 0.35f) {
+                float fk = 1f - exp / 0.35f;
+                float fr = Math.clamp(focal * 2.1f * sc / bc[2], 16f, 220f);
+                c.glow(bc[0], bc[1], fr, fade(col1, 0.65f * fk));
+                c.glow(bc[0], bc[1], fr * 0.45f, fade(0xFFFFFFFF, 0.95f * fk));
+            }
             java.util.Random rnd = new java.util.Random(seed * 97L + 3);
-            for (int i = 0; i < 36; i++) {
+            for (int i = 0; i < 42; i++) {
                 double th = rnd.nextDouble() * Math.PI * 2;
                 double ph = Math.acos(2 * rnd.nextDouble() - 1);
-                double spd = (2.0 + rnd.nextDouble() * 3.0) * sc;
+                double spd = (2.2 + rnd.nextDouble() * 3.4) * sc;
                 double vx = Math.sin(ph) * Math.cos(th) * spd;
                 double vy = Math.cos(ph) * spd;
                 double vz = Math.sin(ph) * Math.sin(th) * spd;
-                Vec3 p = burst.add(vx * exp, vy * exp - 2.6 * exp * exp, vz * exp);
-                float[] s = project(p);
-                if (s != null) {
-                    int col = i % 2 == 0 ? col1 : col2;
-                    float sz = Math.clamp(focal * 0.08f * sc / s[2], 2f, 16f) * inv;
-                    drawParticle(c, 0, s[0], s[1], sz, age * 3 + i, fade(col, inv), 0.8f);
+                double ePrev = Math.max(0.0, exp - 0.08);
+                Vec3 p = burst.add(vx * exp, vy * exp - 2.4 * exp * exp, vz * exp);
+                Vec3 q = burst.add(vx * ePrev, vy * ePrev - 2.4 * ePrev * ePrev, vz * ePrev);
+                float[] s = project(p), t0 = project(q);
+                int col = i % 3 == 0 ? 0xFFFFE59A : (i % 2 == 0 ? col1 : col2);
+                float twinkle = exp > 0.55f ? (float) (0.55 + 0.45 * Math.sin(age * 22 + i * 3.7)) : 1f;
+                if (s != null && t0 != null) {
+                    ParticleFx.streak(c, t0[0], t0[1], s[0], s[1], Math.max(1.0f, 2.5f * inv), fade(col, inv * twinkle), 0.8f);
+                    float sz = Math.clamp(focal * 0.075f * sc / s[2], 1.8f, 13f) * inv * twinkle;
+                    ParticleFx.draw(c, i % 4 == 0 ? ParticleFx.STAR : ParticleFx.ORB, s[0], s[1], sz, age * 4 + i, fade(col, inv * twinkle), 0.85f);
                 }
+            }
+        }
+    }
+
+    private static void killVortex(Canvas c, Vec3 target, float age, float sc, int col1, int col2, long seed) {
+        if (age > 2.2f) return;
+        float t = age / 2.2f;
+        Vec3 center = target.add(0, 1.05 * sc, 0);
+        if (t < 0.65f) {
+            float p = t / 0.65f;
+            float alpha = Math.min(1f, p * 2.5f);
+            double coreR = (0.28 + 0.48 * p) * sc;
+            float[] sc0 = project(center);
+            if (sc0 != null) {
+                float cr = Math.clamp(focal * (float) coreR / sc0[2], 8f, 110f);
+                c.glow(sc0[0], sc0[1], cr * 1.9f, fade(col2, 0.55f * alpha));
+                c.fillDisc(sc0[0], sc0[1], cr * 0.72f, cr * 0.72f, 0, fade(0xFFFFFFFF, 0.92f * alpha), col1 & 0x00FFFFFF);
+                c.ring(sc0[0], sc0[1], cr * 1.25f, 2.4f, fade(col1, 0.85f * alpha));
+            }
+            // Swirling inward stars
+            java.util.Random rnd = new java.util.Random(seed * 53L + 11);
+            for (int i = 0; i < 28; i++) {
+                double a0 = rnd.nextDouble() * Math.PI * 2 + p * (4.5 + (i % 3));
+                double dist = (2.8 * (1f - p * 0.88f) + 0.2) * sc;
+                double yOff = (rnd.nextDouble() - 0.5) * 2.2 * sc * (1f - p * 0.75f);
+                Vec3 pt = center.add(Math.cos(a0) * dist, yOff, Math.sin(a0) * dist);
+                float[] sp = project(pt);
+                if (sp != null) {
+                    int col = i % 2 == 0 ? col1 : col2;
+                    ParticleFx.draw(c, i % 3 == 0 ? ParticleFx.CRYSTAL : ParticleFx.STAR, sp[0], sp[1],
+                            Math.clamp(focal * 0.085f * sc / sp[2], 2f, 14f) * alpha, (float) (a0 * 2), fade(col, alpha), 0.9f);
+                }
+            }
+            fillWorldCircle(c, target, (1.8 * (1f - p * 0.5)) * sc, fade(col2, 0.14f * alpha));
+        } else {
+            // Clean shockwave release burst
+            float e = (t - 0.65f) / 0.35f;
+            float inv = (float) Math.pow(1f - e, 1.3);
+            double r = (0.35 + easeOutCubic(e) * 4.2) * sc;
+            fillWorldCircle(c, target, r, fade(col1, 0.20f * inv));
+            circle(c, target.add(0, 0.06, 0), r, 4.5f * inv + 0.8f, fade(col2, inv));
+            circle(c, center, r * 0.65, 3.0f * inv + 0.6f, fade(0xFFFFFFFF, inv * 0.8f));
+            java.util.Random rnd = new java.util.Random(seed * 71L + 5);
+            for (int i = 0; i < 24; i++) {
+                double th = rnd.nextDouble() * Math.PI * 2;
+                double yOff = (rnd.nextDouble() - 0.5) * 1.8 * sc;
+                Vec3 pt = center.add(Math.cos(th) * r * 0.95, yOff * (0.4 + e), Math.sin(th) * r * 0.95);
+                float[] sp = project(pt);
+                if (sp != null) ParticleFx.draw(c, ParticleFx.ORB, sp[0], sp[1],
+                        Math.clamp(focal * 0.095f * sc / sp[2], 2.2f, 16f) * inv, age * 5 + i, fade(i % 2 == 0 ? col1 : col2, inv), 1.0f);
             }
         }
     }
@@ -1073,12 +1339,9 @@ final class WorldFx {
                 prev = tp;
             }
 
-            // Multi-layered NanoVG glow halo + bright white core
-            float r = Math.clamp(focal * 0.065f * sizeScale / s[2], 2.2f, 18f);
-            c.glow(s[0], s[1], r * 2.8f, fade(col, a * 0.28f));
-            c.glow(s[0], s[1], r * 1.4f, fade(col, a * 0.65f));
-            c.rect(s[0] - r * 0.38f, s[1] - r * 0.38f, r * 0.76f, r * 0.76f, r * 0.38f, fade(col, a * 0.95f));
-            c.rect(s[0] - r * 0.20f, s[1] - r * 0.20f, r * 0.40f, r * 0.40f, r * 0.20f, fade(0xFFFFFFFF, a));
+            // Additive bokeh firefly glow + bright white core
+            float r = Math.clamp(focal * 0.072f * sizeScale / s[2], 2.4f, 19f);
+            ParticleFx.draw(c, ParticleFx.ORB, s[0], s[1], r, (float) (time + f.phase), fade(col, a), 1.05f);
         }
     }
 }

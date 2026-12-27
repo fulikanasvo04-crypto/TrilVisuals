@@ -29,6 +29,6 @@ final class DeathCoords {
                 String.format("§b[TrilVisuals] §fКоординаты смерти: §eX: %d  Y: %d  Z: %d", x, y, z),
                 String.format("§b[TrilVisuals] §fDeath coords: §eX: %d  Y: %d  Z: %d", x, y, z)
         );
-       mc.gui.hud.getChat().addClientSystemMessage(Component.literal(msg));
+        mc.gui.hud.getChat().addClientSystemMessage(Component.literal(msg));
     }
 }
