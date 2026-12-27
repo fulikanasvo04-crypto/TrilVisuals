@@ -1,6 +1,7 @@
 package dev.tril.ui;
 
 import dev.tril.config.Config;
+import dev.tril.game.Fullbright;
 import dev.tril.game.Game;
 import dev.tril.game.SessionStats;
 import dev.tril.modules.Modules;
@@ -24,6 +25,10 @@ final class ScreenUtils {
 
     static void drawBack(Canvas c, Minecraft mc, float dt, boolean inGame) {
         if (!inGame || mc.player == null) return;
+        if (Fullbright.screenBoost()) {
+            float a = Fullbright.boostAlpha();
+            if (a > 0.005f) c.rect(0, 0, c.width, c.height, 0, VisualFx.fade(0xFFF6FAFF, a));
+        }
         if (Modules.AMBIENCE.enabled) ambience(c);
         if (Modules.SPEED_LINES.enabled) speedLines(c, mc, dt);
         if (Modules.HIT_FLASH.enabled) hitFlashOverlay(c, mc, dt);

@@ -1,5 +1,7 @@
 package dev.tril.modules;
 
+import org.lwjgl.glfw.GLFW;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -21,6 +23,8 @@ public final class Modules {
     public static final Module CROSSHAIR = crosshair();
     public static final Module LOW_HP = add("Visuals", "LowHP", true, "Красная виньетка при малом здоровье", "Red vignette on low health").slider("hp", "HP", "HP", 8, 2, 16, 1);
     public static final Module ZOOM = add("Visuals", "Zoom", true, "Плавное приближение на C", "Smooth zoom on C").slider("factor", "Кратность", "Factor", 4, 2, 8, 1);
+    public static final Module FREELOOK = freelook();
+    public static final Module FULLBRIGHT = fullbright();
 
     public static final Module VIEW_MODEL = add("Visuals", "ViewModel", false, "Изменяет положение и размер рук и предметов от первого лица", "Moves and scales first person hands")
             .slider("rx", "Правая X", "Right X", 0, -2, 2, 0.05f).slider("ry", "Правая Y", "Right Y", 0, -2, 2, 0.05f).slider("rz", "Правая Z", "Right Z", 0, -2, 2, 0.05f)
@@ -234,8 +238,11 @@ public final class Modules {
 
     private static Module esp() {
         Module m = add("Visuals", "TargetESP", true, "Подсветка текущей цели", "Highlights current target")
-                .mode("mode", "Режим", "Mode", 0, new String[]{"Кольцо", "Души", "Ромб", "Цепи", "Молнии", "Атом", "Спираль", "Руны", "Куб"},
-                        new String[]{"Ring", "Souls", "Diamond", "Chains", "Lightning", "Atom", "Helix", "Sigil", "Box"})
+                .mode("mode", "Режим", "Mode", 0,
+                        new String[]{"Кольцо", "Души", "Ромб", "Цепи", "Молнии", "Атом", "Спираль", "Руны", "Куб",
+                                "Крылья", "Корона", "Сакура", "Призраки", "Портал", "Созвездие"},
+                        new String[]{"Ring", "Souls", "Diamond", "Chains", "Lightning", "Atom", "Helix", "Sigil", "Box",
+                                "Wings", "Crown", "Sakura", "Ghosts", "Portal", "Constellation"})
                 .slider("speed", "Скорость", "Speed", 1.5f, 0, 5, 0.1f)
                 .slider("size", "Размер %", "Size %", 100, 30, 200, 1)
                 .mode("color", "Цвет", "Color", 0, new String[]{"Тема", "Кастом", "Перелив"}, new String[]{"Theme", "Custom", "Chroma"})
@@ -356,6 +363,28 @@ public final class Modules {
                 .slider("vignette", "Виньетка %", "Vignette %", 28, 0, 80, 1)
                 .slider("r", "R", "R", 255, 0, 255, 1).slider("g", "G", "G", 160, 0, 255, 1).slider("b", "B", "B", 120, 0, 255, 1);
         for (String id : new String[]{"r", "g", "b"}) m.get(id).visible = () -> m.get("mode").index() == 5;
+        return m;
+    }
+
+    private static Module freelook() {
+        Module m = add("Visuals", "Freelook", false, "Свободный обзор камерой на 360° без поворота персонажа", "Look around 360° without turning your character")
+                .key("bind", "Клавиша обзора", "Look key")
+                .mode("mode", "Режим", "Mode", 0,
+                        new String[]{"Удержание", "Переключение"},
+                        new String[]{"Hold", "Toggle"})
+                .toggle("thirdPerson", "Авто F5 при обзоре", "Auto 3rd person", true)
+                .toggle("invertY", "Инверсия Y", "Invert Y", false);
+        m.get("bind").value = GLFW.GLFW_KEY_LEFT_ALT;
+        return m;
+    }
+
+    private static Module fullbright() {
+        Module m = add("Visuals", "Fullbright", false, "Полная яркость в темноте и пещерах без иконки эффекта", "Full brightness in caves and darkness without HUD icon")
+                .mode("mode", "Режим", "Mode", 0,
+                        new String[]{"Ночное зрение", "Свет + Экран"},
+                        new String[]{"Night Vision", "NV + Screen Boost"})
+                .slider("boost", "Подсветка экрана %", "Screen boost %", 14, 0, 40, 2);
+        m.get("boost").visible = () -> m.get("mode").index() == 1;
         return m;
     }
 

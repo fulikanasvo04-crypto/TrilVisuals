@@ -1,6 +1,7 @@
 package dev.tril.ui;
 
 import dev.tril.config.Config;
+import dev.tril.game.Fullbright;
 import dev.tril.game.Game;
 import dev.tril.game.NameProtect;
 import dev.tril.modules.Module;
@@ -155,6 +156,7 @@ public final class Hud {
         List<Effect> rows = new ArrayList<>();
         float needed = 152;
         for (MobEffectInstance e : mc.player.getActiveEffects()) {
+            if (Fullbright.isSilent(e)) continue;
             if (rows.size() == 6) break;
             int sec = e.getDuration() / 20;
             String time = e.isInfiniteDuration() ? "∞" : String.format("%d:%02d", sec / 60, sec % 60);

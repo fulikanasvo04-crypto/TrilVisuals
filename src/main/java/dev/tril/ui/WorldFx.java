@@ -56,7 +56,10 @@ final class WorldFx {
             c.additive(false);
         }
         LivingEntity target = Game.target(mc);
-        if (Modules.TARGET_ESP.enabled && target != null && mc.player.hasLineOfSight(target)) esp(c, target, pt);
+        if (Modules.TARGET_ESP.enabled && target != null && mc.player.hasLineOfSight(target)) {
+            c.additive(true);
+            try { esp(c, target, pt); } finally { c.additive(false); }
+        }
         if (Modules.DAMAGE_POP.enabled) damagePops(c, mc, time);
         if (Modules.HIT_MARKER.enabled) {
             c.additive(true);
@@ -347,6 +350,12 @@ final class WorldFx {
             case 6 -> helix(c, base, h, Math.max(rad, 0.4 * sc), sc, col1, col2);
             case 7 -> sigil(c, base.add(0, 0.03, 0), Math.max(0.9 * sc, rad * 2), col1, col2, hurt);
             case 8 -> box(c, base, h, Math.max(rad, 0.4 * sc), sc, col1, col2, hurt);
+            case 9 -> espWings(c, base, h, sc, col1, col2, hurt);
+            case 10 -> espCrown(c, base, h, Math.max(rad, 0.42 * sc), sc, col1, col2, hurt);
+            case 11 -> espSakura(c, base, h, Math.max(rad * 1.15, 0.55 * sc), sc, col1, col2, hurt);
+            case 12 -> espGhosts(c, base, h, Math.max(rad * 1.15, 0.52 * sc), sc, col1, col2, hurt);
+            case 13 -> espPortal(c, base, h, sc, col1, col2, hurt);
+            case 14 -> espConstellation(c, base, h, Math.max(rad * 1.28, 0.65 * sc), sc, col1, col2, hurt);
             default -> {
                 float[] s = project(base.add(0, h * 0.52, 0));
                 if (s != null) {
@@ -368,6 +377,226 @@ final class WorldFx {
                     }
                 }
             }
+        }
+    }
+
+    /** Mode 9: Luminous breathing angel/energy wings floating around the target. */
+    private static void espWings(Canvas c, Vec3 base, double h, float sc, int col1, int col2, float hurt) {
+        Vec3 chest = base.add(0, h * 0.60, 0);
+        Vec3 camR = new Vec3(rgt[0], 0, rgt[2]).normalize();
+        Vec3 camF = new Vec3(fwd[0], 0, fwd[2]).normalize();
+        double flap = 0.24 + 0.16 * Math.sin(spin * 2.2);
+        double span = Math.max(0.85, h * 0.62) * sc * (1.0 + hurt * 0.14);
+
+        for (int side = -1; side <= 1; side += 2) {
+            Vec3 root = chest.add(camF.scale(0.18)).add(camR.scale(side * 0.12 * sc));
+            // Layered curved feather plumes
+            for (int f = 0; f < 6; f++) {
+                double frac = f / 5.0;
+                double reach = span * (1.05 - frac * 0.42);
+                double lift = (0.48 - frac * 0.66) * h * 0.56 * sc;
+                double back = 0.24 + flap * (0.45 + 0.55 * (1.0 - frac));
+                int col = lerp(col1, col2, (float) frac);
+
+                Vec3[] curve = new Vec3[6];
+                for (int k = 0; k < 6; k++) {
+                    double t = k / 5.0;
+                    double arch = Math.sin(t * Math.PI) * (0.20 + (1.0 - frac) * 0.18) * sc;
+                    curve[k] = root
+                            .add(camR.scale(side * reach * t))
+                            .add(camF.scale(back * t * t))
+                            .add(0, lift * t + arch, 0);
+                }
+                float alpha = (float) (0.94 - frac * 0.22);
+                double w = (0.022 - frac * 0.008) * sc * (1.0 + hurt * 0.5);
+                neon(c, Math.max(0.008, w), col, alpha, curve);
+                float[] tip = project(curve[5]);
+                if (tip != null) {
+                    float sz = Math.clamp(focal * 0.055f * sc / tip[2], 2.2f, 13f);
+                    ParticleFx.draw(c, ParticleFx.STAR, tip[0], tip[1], sz, (float) (spin * 2 + f), fade(lerp(col, 0xFFFFFFFF, 0.4f), alpha), 0.9f);
+                }
+            }
+            // Bright spine ridge connecting root to highest feather
+            float[] sRoot = project(root);
+            if (sRoot != null) c.glow(sRoot[0], sRoot[1], Math.clamp(focal * 0.16f * sc / sRoot[2], 6f, 38f), fade(col1, 0.36f + 0.22f * hurt));
+        }
+    }
+
+    /** Mode 10: Floating royal crystal crown hovering above the target's head. */
+    private static void espCrown(Canvas c, Vec3 base, double h, double r, float sc, int col1, int col2, float hurt) {
+        double bob = Math.sin(spin * 2.1) * 0.07;
+        Vec3 center = base.add(0, h + 0.26 + bob, 0);
+        double rad = r * 0.95;
+        double height = 0.34 * sc * (1.0 + hurt * 0.2);
+        int points = 6;
+        double turn = spin * 1.1;
+
+        float[] mid = project(center.add(0, height * 0.35, 0));
+        if (mid != null) c.glow(mid[0], mid[1], Math.clamp(focal * 0.42f * sc / mid[2], 12f, 110f), fade(col1, 0.22f + 0.28f * hurt));
+
+        circle(c, center, rad, Math.max(1.4f, 2.2f * sc), fade(col1, 0.88f));
+        Vec3[] bases = new Vec3[points * 2];
+        Vec3[] peaks = new Vec3[points];
+        for (int i = 0; i < points * 2; i++) {
+            double a = turn + i * Math.PI / points;
+            bases[i] = onGround(center, rad, a);
+        }
+        for (int i = 0; i < points; i++) {
+            double a = turn + i * (Math.PI * 2 / points);
+            peaks[i] = onGround(center, rad * 1.06, a).add(0, height * (i % 2 == 0 ? 1.08 : 0.72), 0);
+        }
+        for (int i = 0; i < points; i++) {
+            Vec3 left = bases[Math.floorMod(i * 2 - 1, points * 2)];
+            Vec3 right = bases[(i * 2 + 1) % (points * 2)];
+            int col = lerp(col1, col2, i / (float) points);
+            float[] sl = project(left), sp = project(peaks[i]), sr = project(right);
+            if (sl != null && sp != null && sr != null) {
+                c.fillPoly(fade(col, 0.24f + 0.16f * hurt), sl[0], sl[1], sp[0], sp[1], sr[0], sr[1]);
+                VisualFx.glowPath(c, Math.max(1.1f, 1.8f * sc), col, 0.95f, sl[0], sl[1], sp[0], sp[1], sr[0], sr[1]);
+                float sz = Math.clamp(focal * 0.06f * sc / sp[2], 2.5f, 15f) * (i % 2 == 0 ? 1.25f : 0.9f);
+                ParticleFx.draw(c, ParticleFx.STAR, sp[0], sp[1], sz, (float) (spin * 2.5 + i), fade(lerp(col, 0xFFFFFFFF, 0.45f), 0.98f), 1.0f);
+            }
+        }
+    }
+
+    /** Mode 11: Ascending vortex of curved sakura petals and glowing blossom rings. */
+    private static void espSakura(Canvas c, Vec3 base, double h, double r, float sc, int col1, int col2, float hurt) {
+        int pink1 = hurt > 0.05f ? col1 : lerp(col1, 0xFFFF9BD0, 0.55f);
+        int pink2 = hurt > 0.05f ? col2 : lerp(col2, 0xFFFFD6EC, 0.55f);
+        // Two gentle drifting blossom rings
+        for (int ring = 0; ring < 2; ring++) {
+            double ry = ((spin * 0.28 + ring * 0.5) % 1.0) * h * 1.02;
+            float fadeRing = (float) Math.sin((ry / (h * 1.02)) * Math.PI);
+            circle(c, base.add(0, ry, 0), r * (0.92 + ring * 0.14), Math.max(1.1f, 1.9f * sc), fade(lerp(pink1, pink2, ring * 0.5f), fadeRing * 0.72f));
+        }
+        // Swirling sakura petals rising around the target
+        int petals = 22;
+        for (int i = 0; i < petals; i++) {
+            double f = ((i / (double) petals) + spin * 0.18) % 1.0;
+            double ang = f * Math.PI * 4.0 + i * 1.7 + spin * 0.85;
+            double rad = r * (0.76 + 0.36 * Math.sin(i * 2.3 + spin * 0.8));
+            double py = f * (h * 1.15);
+            Vec3 pos = base.add(Math.cos(ang) * rad, py, Math.sin(ang) * rad);
+            float[] s = project(pos);
+            if (s != null) {
+                float alpha = (float) Math.min(1.0, Math.sin(f * Math.PI) * 1.6);
+                int pc = hurt > 0.05f ? lerp(col1, col2, (float) f) : ParticleFx.sakuraTint(i);
+                float sz = Math.clamp(focal * 0.088f * sc / s[2], 3.0f, 19f) * (0.65f + 0.35f * alpha);
+                ParticleFx.draw(c, ParticleFx.SAKURA, s[0], s[1], sz, (float) (spin * 3.0 + i), fade(pc, alpha * 0.95f), 0.85f);
+            }
+        }
+    }
+
+    /** Mode 12: Four ethereal comet ghosts weaving tilted figure-8 orbits with silky trails. */
+    private static void espGhosts(Canvas c, Vec3 base, double h, double r, float sc, int col1, int col2, float hurt) {
+        Vec3 mid = base.add(0, h * 0.52, 0);
+        int ghosts = 4;
+        for (int g = 0; g < ghosts; g++) {
+            int col = lerp(col1, col2, g / (float) (ghosts - 1));
+            double phase = g * Math.PI * 0.5;
+            double tilt = (g % 2 == 0 ? 0.58 : -0.58);
+            Vec3 prev = null;
+            int tailLen = 18;
+            for (int t = tailLen; t >= 0; t--) {
+                double a = spin * 2.35 + phase - t * 0.095;
+                double lx = Math.cos(a) * r;
+                double lz = Math.sin(a) * r;
+                double ly = Math.sin(a * 2.0 + phase) * h * 0.28 + lx * tilt * 0.45;
+                Vec3 pos = mid.add(lx, ly, lz);
+                float k = 1f - t / (float) (tailLen + 1);
+                if (prev != null) {
+                    float[] s0 = project(prev), s1 = project(pos);
+                    if (s0 != null && s1 != null) {
+                        float w = Math.clamp(focal * 0.048f * sc / s1[2], 1.2f, 11f) * k;
+                        c.line(w * 2.4f, fade(col, 0.20f * k * k), s0[0], s0[1], s1[0], s1[1]);
+                        c.line(w, fade(col, 0.86f * k * k), s0[0], s0[1], s1[0], s1[1]);
+                        c.line(Math.max(0.7f, w * 0.4f), fade(0xFFFFFFFF, 0.72f * k * k), s0[0], s0[1], s1[0], s1[1]);
+                    }
+                }
+                if (t == 0) {
+                    float[] s = project(pos);
+                    if (s != null) {
+                        float sz = Math.clamp(focal * 0.11f * sc / s[2], 4f, 26f) * (1f + hurt * 0.25f);
+                        ParticleFx.draw(c, ParticleFx.ORB, s[0], s[1], sz, 0f, fade(col, 0.98f), 1.25f);
+                    }
+                }
+                prev = pos;
+            }
+        }
+    }
+
+    /** Mode 13: Vertical spinning cyber-ring portal halo hovering behind the target. */
+    private static void espPortal(Canvas c, Vec3 base, double h, float sc, int col1, int col2, float hurt) {
+        Vec3 center = base.add(0, h * 0.54, 0);
+        float[] s = project(center);
+        if (s == null) return;
+        float r = Math.clamp(focal * (float) h * 0.50f / s[2], 18f, 175f) * sc * (1f + hurt * 0.16f);
+
+        c.glow(s[0], s[1], r * 1.15f, fade(col1, 0.20f + 0.20f * hurt));
+        c.glow(s[0], s[1], r * 0.55f, fade(col2, 0.22f));
+
+        // Counter-rotating segmented outer energy arcs
+        for (int i = 0; i < 3; i++) {
+            float start = (float) (spin * 1.35 + i * Math.PI * 2 / 3.0);
+            VisualFx.glowArc(c, s[0], s[1], r, start, (float) (Math.PI * 0.46), Math.max(1.6f, r * 0.036f), lerp(col1, col2, i / 2f), 0.92f);
+        }
+        for (int i = 0; i < 4; i++) {
+            float start = (float) (-spin * 1.85 + i * Math.PI * 0.5);
+            VisualFx.glowArc(c, s[0], s[1], r * 0.78f, start, (float) (Math.PI * 0.30), Math.max(1.2f, r * 0.025f), lerp(col2, col1, i / 3f), 0.85f);
+        }
+        // Subtle radial dial ticks
+        int ticks = 24;
+        for (int i = 0; i < ticks; i++) {
+            double a = i * Math.PI * 2 / ticks + spin * 0.55;
+            float inR = r * (i % 3 == 0 ? 0.84f : 0.90f);
+            float outR = r * 0.96f;
+            float x0 = s[0] + (float) Math.cos(a) * inR, y0 = s[1] + (float) Math.sin(a) * inR;
+            float x1 = s[0] + (float) Math.cos(a) * outR, y1 = s[1] + (float) Math.sin(a) * outR;
+            c.line(Math.max(0.8f, r * 0.015f), fade(i % 3 == 0 ? col2 : col1, i % 3 == 0 ? 0.82f : 0.42f), x0, y0, x1, y1);
+        }
+        VisualFx.glowRing(c, s[0], s[1], r * 0.58f, Math.max(0.9f, r * 0.018f), lerp(col1, col2, 0.5f), 0.55f);
+    }
+
+    /** Mode 14: Rotating 3D starfield constellation linked by optical laser filaments. */
+    private static void espConstellation(Canvas c, Vec3 base, double h, double r, float sc, int col1, int col2, float hurt) {
+        Vec3 mid = base.add(0, h * 0.52, 0);
+        double ry = spin * 0.95;
+        double rx = Math.sin(spin * 0.55) * 0.42;
+        double cy = Math.cos(ry), sy = Math.sin(ry), cx = Math.cos(rx), sx = Math.sin(rx);
+
+        // 8 vertices forming a sleek elongated crystal octahedron + dual equatorial orbiters
+        double[][] raw = {
+                {0, 1.18, 0}, {0, -1.18, 0},
+                {1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1},
+                {0.82, 0.62, 0.82}, {-0.82, -0.62, -0.82}
+        };
+        int[][] edges = {
+                {0,2},{0,3},{0,4},{0,5},{1,2},{1,3},{1,4},{1,5},
+                {2,4},{4,3},{3,5},{5,2},{0,6},{2,6},{4,6},{1,7},{3,7},{5,7}
+        };
+        Vec3[] pts = new Vec3[raw.length];
+        float[][] scr = new float[raw.length][];
+        for (int i = 0; i < raw.length; i++) {
+            double x = raw[i][0] * r, y = raw[i][1] * h * 0.46 * sc * (1 + hurt * 0.14), z = raw[i][2] * r;
+            double x1 = x * cy - z * sy;
+            double z1 = x * sy + z * cy;
+            double y2 = y * cx - z1 * sx;
+            double z2 = y * sx + z1 * cx;
+            pts[i] = mid.add(x1, y2, z2);
+            scr[i] = project(pts[i]);
+        }
+        for (int e = 0; e < edges.length; e++) {
+            float[] a = scr[edges[e][0]], b = scr[edges[e][1]];
+            if (a != null && b != null) {
+                int col = lerp(col1, col2, e / (float) edges.length);
+                VisualFx.glowLine(c, a[0], a[1], b[0], b[1], Math.max(0.85f, 1.35f * sc), col, 0.78f);
+            }
+        }
+        for (int i = 0; i < scr.length; i++) {
+            if (scr[i] == null) continue;
+            int col = i % 2 == 0 ? col1 : col2;
+            float sz = Math.clamp(focal * 0.072f * sc / scr[i][2], 2.8f, 18f) * (i < 2 ? 1.3f : 1f);
+            ParticleFx.draw(c, ParticleFx.STAR, scr[i][0], scr[i][1], sz, (float) (spin * 2.2 + i * 0.9), fade(lerp(col, 0xFFFFFFFF, 0.4f), 0.98f), 1.05f);
         }
     }
 

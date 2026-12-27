@@ -127,6 +127,8 @@ public final class Game {
             killEvents.clear();
             DamagePop.clear();
             SessionStats.tick(mc);
+            Freelook.tick(mc);
+            Fullbright.tick(mc);
             attacked = null;
             return;
         }
@@ -137,6 +139,8 @@ public final class Game {
         QuickCoords.tick(mc);
         DamagePop.tick(mc);
         SessionStats.tick(mc);
+        Freelook.tick(mc);
+        Fullbright.tick(mc);
         ElytraSwap.tick(mc);
         MiddleClickPearl.tick(mc);
 
