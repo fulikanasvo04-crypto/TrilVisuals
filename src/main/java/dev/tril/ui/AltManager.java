@@ -55,7 +55,7 @@ final class AltManager {
         }
 
         float rx = x + 256;
-        c.text(Text.t("Официальный аккаунт", "Official account"), rx, y + 54, 12, true, Config.to());
+        c.text(Text.t("Официальный аккаунт", "Official account"), rx, y + 54, 12, true, Config.accent());
         client.draw(c, rx, y + 66, 248, "Azure Client ID");
         c.gradient(rx, y + 98, 248, 30, 8, Config.from(), Config.to());
         c.centered(Text.t("Войти через Microsoft", "Sign in with Microsoft"), rx + 124, y + 113.5f, 11.5f, true, 0xFFFFFFFF);
@@ -69,7 +69,7 @@ final class AltManager {
         c.text(cut < 0 ? status : status.substring(0, cut), rx, y + 140, 9.5f, false, Canvas.MUTED);
         if (cut >= 0) c.text(status.substring(cut + 1), rx, y + 153, 11, true, Canvas.TEXT);
 
-        c.text(Text.t("Оффлайн-ник", "Offline name"), rx, y + 178, 12, true, Config.to());
+        c.text(Text.t("Оффлайн-ник", "Offline name"), rx, y + 178, 12, true, Config.accent());
         nick.draw(c, rx, y + 190, 248, Text.t("Ник (3–16 символов)", "Name (3–16 characters)"));
         c.rect(rx, y + 222, 248, 28, 8, Input.over(rx, y + 222, 248, 28) ? 0xFF2E313D : 0xFF232630);
         c.centered(Text.t("+ Добавить", "+ Add"), rx + 124, y + 236, 11.5f, true, Canvas.TEXT);

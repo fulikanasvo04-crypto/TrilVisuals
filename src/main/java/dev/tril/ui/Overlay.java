@@ -1,6 +1,8 @@
 package dev.tril.ui;
 
 import dev.tril.game.AutoSwap;
+import dev.tril.game.ElytraSwap;
+import dev.tril.game.MiddleClickPearl;
 import dev.tril.game.ItemScroller;
 import dev.tril.render.Canvas;
 import net.minecraft.client.Minecraft;
@@ -28,6 +30,8 @@ public final class Overlay {
         presented = true;
         ItemScroller.drag(mc);
         AutoSwap.poll(mc);
+        ElytraSwap.poll(mc);
+        MiddleClickPearl.poll(mc);
         long now = System.nanoTime();
         float dt = Math.min((now - last) / 1.0e9f, 0.05f);
         last = now;

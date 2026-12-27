@@ -15,36 +15,38 @@ final class MainMenu {
 
     static void background(Canvas c) {
         float w = c.width, h = c.height, time = (System.currentTimeMillis() % 1_000_000) / 1000f;
-        c.gradient(0, 0, w, h, 0, 0xFF12081F, 0xFF2A0B22);
-        // sky: thin horizontal bands give a true vertical gradient
-        int[] sky = {0x12081F, 0x3A0F2E, 0x8E1F2F, 0xD9481F, 0xF98A2B};
+        // the whole scene is tinted from the two theme colours
+        int from = Config.from() & 0xFFFFFF, to = Config.to() & 0xFFFFFF, between = mix(from, to, 0.5f);
+        int[] sky = {shade(to, 0.10f), shade(to, 0.24f), shade(between, 0.52f), shade(mix(between, from, 0.6f), 0.82f), mix(from, 0xFFFFFF, 0.08f)};
         float horizon = h * 0.74f;
+        // sky: thin horizontal bands give a true vertical gradient
         for (int i = 0; i < 90; i++) {
             float t = i / 90f * (sky.length - 1);
             int k = (int) t;
             c.rect(0, horizon * i / 90f, w, horizon / 90f + 1, 0, 0xFF000000 | mix(sky[k], sky[k + 1], t - k));
         }
-        c.rect(0, horizon, w, h - horizon, 0, 0xFF2A0D14);
+        c.rect(0, horizon, w, h - horizon, 0, 0xFF000000 | shade(from, 0.16f));
         for (int i = 0; i < 90; i++) { // stars
             float x = (float) (i * 0.6180339887 % 1) * w, y = (float) (i * 0.7548776662 * 3.1 % 1) * h * 0.42f;
             float a = 0.35f + 0.65f * Math.abs((float) Math.sin(time * 0.7f + i));
             c.rect(x, y, 1.3f, 1.3f, 0.6f, (int) (a * 200) << 24 | 0xFFFFFF);
         }
         float sx = w * 0.68f, sy = h * 0.60f;
-        c.glow(sx, sy, h * 0.5f, 0x90FF9A2E);
-        c.gradient(sx - h * 0.17f, sy - h * 0.17f, h * 0.34f, h * 0.34f, h * 0.17f, 0xFFFFE27A, 0xFFFF7A1A);
+        c.glow(sx, sy, h * 0.5f, 0x90000000 | from);
+        c.gradient(sx - h * 0.17f, sy - h * 0.17f, h * 0.34f, h * 0.34f, h * 0.17f,
+                0xFF000000 | mix(from, 0xFFFFFF, 0.6f), 0xFF000000 | from);
         for (int i = 0; i < 7; i++) { // drifting clouds
             float x = (i * 211 + time * (6 + i % 3 * 4)) % (w + 260) - 130, y = h * (0.22f + (i * 0.071f) % 0.34f);
-            c.rect(x, y, 90 + i * 12, 7, 3.5f, 0x30FFB36B);
-            c.rect(x + 20, y - 5, 60 + i * 5, 7, 3.5f, 0x24FFB36B);
+            c.rect(x, y, 90 + i * 12, 7, 3.5f, 0x30000000 | mix(from, 0xFFFFFF, 0.35f));
+            c.rect(x + 20, y - 5, 60 + i * 5, 7, 3.5f, 0x24000000 | mix(from, 0xFFFFFF, 0.35f));
         }
-        mountains(c, h * 0.70f, h * 0.17f, 0.013f, 1.7f, 0xFF7A2320);
-        mountains(c, h * 0.80f, h * 0.15f, 0.019f, 4.2f, 0xFF45121A);
-        mountains(c, h * 0.91f, h * 0.11f, 0.027f, 2.9f, 0xFF1C080E);
+        mountains(c, h * 0.70f, h * 0.17f, 0.013f, 1.7f, 0xFF000000 | shade(mix(from, to, 0.55f), 0.46f));
+        mountains(c, h * 0.80f, h * 0.15f, 0.019f, 4.2f, 0xFF000000 | shade(mix(from, to, 0.7f), 0.27f));
+        mountains(c, h * 0.91f, h * 0.11f, 0.027f, 2.9f, 0xFF000000 | shade(to, 0.11f));
         for (int i = 0; i < 40; i++) { // embers
             float y = h - (time * (9 + i % 7) + i * 47) % h;
             float x = (i * 97.3f + (float) Math.sin(time + i) * 14) % w;
-            c.glow(x, y, 2.5f + i % 3, 0x80FFC04D);
+            c.glow(x, y, 2.5f + i % 3, 0x80000000 | mix(from, 0xFFFFFF, 0.3f));
         }
     }
 
@@ -52,6 +54,10 @@ final class MainMenu {
         int r = 0;
         for (int shift = 0; shift <= 16; shift += 8) r |= (int) ((a >> shift & 255) * (1 - t) + (b >> shift & 255) * t) << shift;
         return r;
+    }
+
+    private static int shade(int color, float k) {
+        return mix(0, color, k);
     }
 
     private static float ridge(float x, float base, float amp, float freq, float seed) {
@@ -82,16 +88,16 @@ final class MainMenu {
         c.poly(Config.from(), Config.to(), x, y + 56, x + 26, y, x + 26, y + 56);
         c.poly(Config.to(), Config.from(), x + 30, y, x + 56, y + 56, x + 30, y + 56);
         c.spaced("TRIL", x + 70, y + 20, 40, 1, 0xFFFFFFFF);
-        c.spaced("VISUALS", x + 71, y + 48, 13, 7, Config.to());
+        c.spaced("VISUALS", x + 71, y + 48, 13, 7, Config.accent());
 
         y += 88;
         if (button(c, x, y, 250, 42, 0, true, dt)) Actions.later(() -> mc.gui.setScreen(new JoinMultiplayerScreen(mc.gui.screen())));
-        c.icon("globe", x + 14, y + 13, 16, 0xFFFFFFFF);
-        c.text(Text.t("Мультиплеер", "Multiplayer"), x + 42, y + 21, 14, true, 0xFFFFFFFF);
-        c.icon("arrow", x + 224, y + 15, 12, 0xFFFFFFFF);
+        c.icon("globe", x + 14, y + 13, 16, Config.onAccent());
+        c.text(Text.t("Мультиплеер", "Multiplayer"), x + 42, y + 21, 14, true, Config.onAccent());
+        c.icon("arrow", x + 224, y + 15, 12, Config.onAccent());
         y += 50;
         if (button(c, x, y, 250, 42, 1, false, dt)) alts = true;
-        c.icon("swap", x + 14, y + 13, 16, Config.to());
+        c.icon("swap", x + 14, y + 13, 16, Config.accent());
         c.text("Alt Manager", x + 42, y + 15, 13, true, Canvas.TEXT);
         c.text(mc.getUser().getName(), x + 42, y + 30, 9.5f, false, Canvas.MUTED);
         c.icon("arrow", x + 224, y + 15, 12, Canvas.MUTED);
@@ -105,7 +111,7 @@ final class MainMenu {
                 if (i == 1) Actions.later(() -> mc.gui.setScreen(new OptionsScreen(mc.gui.screen(), mc.options, false)));
                 if (i == 2) Actions.later(mc::stop);
             }
-            c.icon(icons[i], bx + 30, y + 13, 18, Config.to());
+            c.icon(icons[i], bx + 30, y + 13, 18, Config.accent());
             c.centered(labels[i], bx + 39, y + 46, 10, false, Canvas.TEXT);
         }
     }
@@ -132,5 +138,6 @@ final class MainMenu {
             Config.save();
         }
         c.text("OpenGL", x - 52, y + 14, 10, false, 0xC0FFFFFF);
+        ThemePicker.draw(c, x - 60 - ThemePicker.WIDTH, y);
     }
 }

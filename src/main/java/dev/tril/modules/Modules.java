@@ -66,6 +66,17 @@ public final class Modules {
             .toggle("stop", "Остановка при свапе", "Stop while swapping", true).toggle("hotbar", "Только из хотбара", "Hotbar only", false)
             .toggle("notify", "Уведомления", "Notifications", true);
 
+    public static final Module ELYTRA_SWAP = add("Utils", "ElytraSwap", false, "Свап нагрудника и элитр строго по бинду", "Swaps chestplate and elytra on a key")
+            .key("bind", "Клавиша свапа", "Swap key")
+            .slider("delay", "Задержка, мс", "Delay, ms", 80, 30, 200, 5)
+            .toggle("notify", "Уведомления", "Notifications", true);
+    public static final Module PEARL = pearl();
+    public static final Module NAME_PROTECT = add("Utils", "NameProtect", false, "Визуальная замена ника на клиенте", "Hides names on your screen")
+            .mode("mode", "Имя", "Name", 0, new String[]{"TrilUser", "Hidden", "Streamer"}, new String[]{"TrilUser", "Hidden", "Streamer"})
+            .toggle("friends", "Скрывать друзей", "Hide friends", true);
+    public static final Module AUTO_RESPAWN = add("Utils", "AutoRespawn", false, "Автоматическое возрождение после смерти", "Respawns you after death")
+            .slider("delay", "Задержка, мс", "Delay, ms", 500, 0, 1000, 50);
+
     public static final Module WATERMARK = hud("WaterMark", "Ник, FPS, пинг и время", "Name, FPS, ping and time");
     public static final Module TARGET_HUD = hud("TargetHUD", "Информация о цели", "Target information");
     public static final Module BINDS = hud("HelperBinds", "Z, X, V выбирают трапку, перл, фейерверк в хотбаре", "Z, X, V select trap, pearl, rocket in hotbar");
@@ -142,6 +153,15 @@ public final class Modules {
     private static Module rgb(Module m, int customIndex) {
         m.slider("r", "R", "R", 255, 0, 255, 1).slider("g", "G", "G", 100, 0, 255, 1).slider("b", "B", "B", 40, 0, 255, 1);
         for (String id : new String[]{"r", "g", "b"}) m.get(id).visible = () -> m.get("color").index() == customIndex;
+        return m;
+    }
+
+    private static Module pearl() {
+        Module m = add("Utils", "MiddleClickPearl", false, "Бросок эндер-перла по нажатию кнопки", "Throws an ender pearl on a key")
+                .key("bind", "Клавиша перла", "Pearl key")
+                .slider("delay", "Задержка возврата, мс", "Return delay, ms", 150, 50, 500, 10)
+                .toggle("notify", "Уведомления", "Notifications", true);
+        m.get("bind").value = 2; // middle mouse button
         return m;
     }
 

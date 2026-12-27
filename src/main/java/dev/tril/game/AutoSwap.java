@@ -33,6 +33,8 @@ public final class AutoSwap {
     private static int slot, previousSlot, wait, confirmLeft, cooldown;
     private static boolean keyWasDown, requested, stopping, moved;
 
+    static boolean busy() { return state != State.IDLE; }
+
     public static void poll(Minecraft mc) {
         if (mc == null || mc.getWindow() == null) return;
         int key = Modules.AUTO_SWAP.get("bind").index();
@@ -45,7 +47,7 @@ public final class AutoSwap {
     }
 
     private static boolean isKeyPressed(long window, int key) {
-        if (key < 0) return false;
+        if (key <= 0) return false; // 0 = not bound, not the left mouse button
         if (key <= GLFW.GLFW_MOUSE_BUTTON_LAST) {
             return GLFW.glfwGetMouseButton(window, key) == GLFW.GLFW_PRESS;
         }
@@ -120,6 +122,7 @@ public final class AutoSwap {
     }
 
     private static void start(Minecraft mc) {
+        if (ElytraSwap.busy() || MiddleClickPearl.busy()) return;
         if (mc.gui.screen() != null || mc.player.containerMenu != mc.player.inventoryMenu
                 || !mc.player.inventoryMenu.getCarried().isEmpty()) return;
         Module m = Modules.AUTO_SWAP;

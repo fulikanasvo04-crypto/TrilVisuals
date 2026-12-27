@@ -37,6 +37,15 @@ final class ClickGui {
 
     static void draw(Canvas c, float dt) {
         appear.target = 1;
+        // keys arrive through key(); extra mouse buttons (middle, side) are polled here
+        if (binding != null) {
+            long window = net.minecraft.client.Minecraft.getInstance().getWindow().handle();
+            for (int button = GLFW.GLFW_MOUSE_BUTTON_MIDDLE; button <= GLFW.GLFW_MOUSE_BUTTON_LAST; button++)
+                if (binding != null && GLFW.glfwGetMouseButton(window, button) == GLFW.GLFW_PRESS) {
+                    binding.value = button;
+                    binding = null;
+                }
+        }
         float a = appear.update(dt, 14);
         c.alpha(a);
         c.rect(0, 0, c.width, c.height, 0, 0x55000000);
@@ -56,10 +65,10 @@ final class ClickGui {
             scroll[i] = Math.min(scroll[i], scrollLimit[i]);
             columnX[i] = x;
             c.panel(x, top, W, 44 + view);
-            c.icon(ICONS[i], x + 12, top + 12, 14, Config.to());
+            c.icon(ICONS[i], x + 12, top + 12, 14, Config.accent());
             c.text(category, x + 34, top + 19, 13, true, Canvas.TEXT);
             long active = Modules.ALL.stream().filter(m -> m.category.equals(category) && m.enabled).count();
-            c.text(Long.toString(active), x + W - 36, top + 19, 11, true, Config.to());
+            c.text(Long.toString(active), x + W - 36, top + 19, 11, true, Config.accent());
             float cx = x + W - 16, cy = top + 19;
             if (collapsed[i]) c.line(1.5f, Canvas.MUTED, cx - 2, cy - 4, cx + 2, cy, cx - 2, cy + 4);
             else c.line(1.5f, Canvas.MUTED, cx - 4, cy - 2, cx, cy + 2, cx + 4, cy - 2);
@@ -86,7 +95,7 @@ final class ClickGui {
                 c.alpha(a * g);
                 c.gradient(x + 6, y, W - 12, ROW - 2, 7, Config.from(), Config.to());
                 c.alpha(a);
-                c.text(m.name, x + 15, y + 11.5f, 11.5f, false, m.enabled ? 0xFFFFFFFF : Canvas.MUTED);
+                c.text(m.name, x + 15, y + 11.5f, 11.5f, false, m.enabled ? Config.onAccent() : Canvas.MUTED);
                 y += ROW;
                 if (open > 0.01f) {
                     float full = settingsHeight(m), shownHeight = open * full;
@@ -170,6 +179,7 @@ final class ClickGui {
 
     private static String keyName(int key) {
         if (key == 0) return Text.t("Не назначена", "None");
+        if (key <= GLFW.GLFW_MOUSE_BUTTON_LAST) return Text.t("Мышь ", "Mouse ") + (key + 1);
         String name = GLFW.glfwGetKeyName(key, 0);
         return name != null ? name.toUpperCase() : "KEY " + key;
     }
@@ -182,18 +192,15 @@ final class ClickGui {
             c.panel((c.width - w) / 2, c.height - 82, w, 28);
             c.centered(text, c.width / 2, c.height - 68, 11, false, Canvas.TEXT);
         }
-        float w = 180 + Config.THEMES.length * 22 + 78, x = (c.width - w) / 2, y = c.height - 46;
+        float w = 180 + 62, x = (c.width - w) / 2, y = c.height - 46;
         c.panel(x, y, w, 34);
         search.draw(c, x + 4, y + 4, 164, "      " + Text.t("Поиск", "Search"));
         if (search.text.isEmpty()) c.icon("search", x + 13, y + 11, 11, Canvas.MUTED);
-        float tx = x + 180;
-        for (int i = 0; i < Config.THEMES.length; i++) {
-            float cx = tx + i * 22;
-            if (i == Config.data.theme) c.rect(cx - 3, y + 8, 18, 18, 9, 0xFFFFFFFF);
-            c.gradient(cx, y + 11, 12, 12, 6, Config.THEMES[i][0], Config.THEMES[i][1]);
-            if (Input.leftClick && Input.over(cx - 3, y + 8, 18, 18)) Config.data.theme = i;
-        }
-        float lx = tx + Config.THEMES.length * 22 + 8;
+        // theme picker in the bottom right corner
+        float px = c.width - ThemePicker.WIDTH - 8, py = c.height - ThemePicker.HEIGHT - 8;
+        if (Config.data.theme == Config.CUSTOM) ThemePicker.sliders(c, px, py - ThemePicker.SLIDERS_HEIGHT - 6);
+        ThemePicker.draw(c, px, py);
+        float lx = x + 180;
         c.gradient(lx + (en ? 28 : 0), y + 7, 26, 20, 6, Config.from(), Config.to());
         c.centered("RU", lx + 13, y + 17, 10, true, Canvas.TEXT);
         c.centered("EN", lx + 41, y + 17, 10, true, Canvas.TEXT);

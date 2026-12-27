@@ -98,6 +98,7 @@ public final class Game {
     public static void tick(Minecraft mc) {
         Actions.run();
         Optimizer.tick(mc);
+        AutoRespawn.tick(mc);
         var screen = mc.gui.screen();
         if (screen instanceof TitleScreen && Overlay.healthy()) {
             if (!accountRestored && !Config.data.account.isEmpty()) Accounts.use(Config.data.account);
@@ -117,6 +118,8 @@ public final class Game {
         boolean free = mc.gui.screen() == null;
 
         AutoSwap.tick(mc);
+        ElytraSwap.tick(mc);
+        MiddleClickPearl.tick(mc);
 
         if (Modules.SPRINT.enabled && free && mc.options.keyUp.isDown()) mc.options.keySprint.setDown(true);
 
@@ -140,11 +143,14 @@ public final class Game {
         }
 
         boolean middle = GLFW.glfwGetMouseButton(mc.getWindow().handle(), GLFW.GLFW_MOUSE_BUTTON_MIDDLE) == GLFW.GLFW_PRESS;
-        if (pressed(-2, middle) && free && Modules.FRIENDS.enabled && target(mc) instanceof Player friend) {
+        // with the pearl on the middle button, friends are added only by aiming straight at them
+        boolean shared = Modules.PEARL.enabled && Modules.PEARL.get("bind").index() == GLFW.GLFW_MOUSE_BUTTON_MIDDLE;
+        if (pressed(-2, middle) && free && Modules.FRIENDS.enabled && (!shared || MiddleClickPearl.friendClick(mc))
+                && target(mc) instanceof Player friend) {
             String name = friend.getName().getString();
             boolean added = Config.data.friends.add(name);
             if (!added) Config.data.friends.remove(name);
-            Hud.notify((added ? "+ " : "- ") + name);
+            Hud.notify((added ? "+ " : "- ") + NameProtect.apply(name));
             Config.save();
         }
 

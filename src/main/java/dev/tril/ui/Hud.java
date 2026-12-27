@@ -2,6 +2,7 @@ package dev.tril.ui;
 
 import dev.tril.config.Config;
 import dev.tril.game.Game;
+import dev.tril.game.NameProtect;
 import dev.tril.modules.Module;
 import dev.tril.modules.Modules;
 import dev.tril.render.Canvas;
@@ -90,14 +91,14 @@ public final class Hud {
     private static void card(Canvas c, String icon, String title, float w, List<String> rows, String empty) {
         float h = 34 + Math.max(1, rows.size()) * 15;
         c.panel(0, 0, w, h);
-        c.icon(icon, 10, 8, 12, Config.to());
+        c.icon(icon, 10, 8, 12, Config.accent());
         c.text(title, 28, 14.5f, 11.5f, true, Canvas.TEXT);
         c.rect(10, 26, w - 20, 1, 0, Canvas.OUTLINE);
         if (rows.isEmpty()) c.text(empty, 10, 39, 10, false, Canvas.MUTED);
         for (int i = 0; i < rows.size(); i++) {
             String[] parts = rows.get(i).split("\t");
             c.text(parts[0], 10, 39 + i * 15, 10, false, Canvas.TEXT);
-            c.text(parts[1], w - 10 - c.textWidth(parts[1], 10, true), 39 + i * 15, 10, true, Config.to());
+            c.text(parts[1], w - 10 - c.textWidth(parts[1], 10, true), 39 + i * 15, 10, true, Config.accent());
         }
     }
 
@@ -108,11 +109,11 @@ public final class Hud {
         players.sort(Comparator.comparingDouble(mc.player::distanceTo));
         List<String> rows = players.stream().limit(6).map(p -> {
             String name = p.getName().getString();
-            return (Modules.FRIENDS.enabled && Config.data.friends.contains(name) ? "★ " : "") + name + "\t" + (int) mc.player.distanceTo(p) + "m";
+            return (Modules.FRIENDS.enabled && Config.data.friends.contains(name) ? "★ " : "") + NameProtect.apply(name) + "\t" + (int) mc.player.distanceTo(p) + "m";
         }).toList();
         widget(c, Modules.NEARBY, c.width - 160, 8, 152, 34 + Math.max(1, rows.size()) * 15, dt, editable, () -> {
             card(c, "people", Text.t("Рядом", "Nearby"), 152, rows, Text.t("Никого нет", "Nobody"));
-            c.text(Integer.toString(players.size()), 138, 14.5f, 11, true, Config.to());
+            c.text(Integer.toString(players.size()), 138, 14.5f, 11, true, Config.accent());
         });
     }
 
@@ -166,7 +167,7 @@ public final class Hud {
         float w = (float) Math.ceil(needed), h = 34 + Math.max(1, rows.size()) * 17;
         widget(c, Modules.POTIONS, c.width - w - 8, 78, w, h, dt, editable, () -> {
             c.panel(0, 0, w, h);
-            c.icon("flask", 10, 8, 12, Config.to());
+            c.icon("flask", 10, 8, 12, Config.accent());
             c.text(Text.t("Эффекты", "Effects"), 28, 14.5f, 11.5f, true, Canvas.TEXT);
             c.rect(10, 26, w - 20, 1, 0, Canvas.OUTLINE);
             if (rows.isEmpty()) c.text(Text.t("Нет эффектов", "No effects"), 10, 40, 10, false, Canvas.MUTED);
@@ -200,7 +201,7 @@ public final class Hud {
         float h = 34 + Math.max(1, active.size()) * 20;
         widget(c, Modules.COOLDOWNS, c.width - 160, 160, 152, h, dt, editable, () -> {
             c.panel(0, 0, 152, h);
-            c.icon("timer", 10, 8, 12, Config.to());
+            c.icon("timer", 10, 8, 12, Config.accent());
             c.text(Text.t("Кулдауны", "Cooldowns"), 28, 14.5f, 11.5f, true, Canvas.TEXT);
             if (active.isEmpty()) c.text(Text.t("Всё готово", "All ready"), 10, 40, 10, false, Canvas.MUTED);
             float y = 32;
@@ -251,7 +252,7 @@ public final class Hud {
         String name = t.getName().getString();
         int image = face(c, mc, t);
         if (image != 0) c.face(image, 10, 10, 42);
-        else c.centered(name.substring(0, Math.min(1, name.length())), 31, 32, 20, true, 0xFFFFFFFF);
+        else c.centered(NameProtect.apply(name).substring(0, Math.min(1, name.length())), 31, 32, 20, true, 0xFFFFFFFF);
         if (hurt > 0.05f) c.rect(8, 8, 46, 46, 8, ((int) (150 * hurt) << 24) | 0xFF1818);
 
         // badge: friend first, otherwise compare effective health
@@ -270,12 +271,12 @@ public final class Hud {
             c.rect(w - 8 - bw, 9, bw, 13, 4, badgeColor);
             c.centered(badge, w - 8 - bw / 2, 15.8f, 8.5f, true, 0xFFFFFFFF);
         }
-        String cut = name;
+        String cut = NameProtect.apply(name);
         while (!cut.isEmpty() && c.textWidth(cut, 11.5f, true) > w - 76 - bw) cut = cut.substring(0, cut.length() - 1);
         c.text(cut, 62, 16, 11.5f, true, Canvas.TEXT);
 
         String value = String.format(Locale.ROOT, "%.1f HP", t.getHealth());
-        c.text(value, 62, 31, 10.5f, true, Config.to());
+        c.text(value, 62, 31, 10.5f, true, Config.accent());
         if (t.getAbsorptionAmount() > 0)
             c.text(String.format(Locale.ROOT, "+%.1f", t.getAbsorptionAmount()), 66 + c.textWidth(value, 10.5f, true), 31, 10.5f, true, 0xFFFFD84A);
         String distance = String.format(Locale.ROOT, "%.1f м", mc.player.distanceTo(t));
@@ -299,7 +300,7 @@ public final class Hud {
                 float x = i * 40;
                 int count = Game.count(mc, Game.BIND_ITEMS[i]);
                 c.panel(x, 0, 36, 36);
-                c.icon(icons[i], x + 10, 9, 16, count > 0 ? Config.to() : Canvas.MUTED);
+                c.icon(icons[i], x + 10, 9, 16, count > 0 ? Config.accent() : Canvas.MUTED);
                 if (count > 0) c.text(Integer.toString(count), x + 5, 9, 8.5f, true, Canvas.TEXT);
                 c.rect(x + 23, 23, 12, 12, 3, Canvas.OUTLINE);
                 c.centered(keys[i], x + 29, 29.5f, 8.5f, true, Canvas.TEXT);
@@ -316,7 +317,7 @@ public final class Hud {
         float w = c.textWidth(text, 10.5f, false) + 34;
         widget(c, Modules.INFO, 8, c.height - 30, w, 24, dt, editable, () -> {
             c.panel(0, 0, w, 24);
-            c.icon("globe", 9, 6.5f, 11, Config.to());
+            c.icon("globe", 9, 6.5f, 11, Config.accent());
             c.text(text, 26, 12.5f, 10.5f, false, Canvas.TEXT);
         });
     }
@@ -332,7 +333,7 @@ public final class Hud {
                 float a = t.slide.update(dt, 14);
                 c.alpha(a);
                 c.panel((1 - a) * 40, y, 182, 26);
-                c.icon("bolt", (1 - a) * 40 + 9, y + 7, 12, Config.to());
+                c.icon("bolt", (1 - a) * 40 + 9, y + 7, 12, Config.accent());
                 c.text(t.text, (1 - a) * 40 + 28, y + 13.5f, 10, false, Canvas.TEXT);
                 y -= 28;
             }
@@ -362,7 +363,7 @@ public final class Hud {
 
     private static void watermark(Canvas c, Minecraft mc, float dt, boolean editable) {
         var info = mc.getConnection() == null ? null : mc.getConnection().getPlayerInfo(mc.player.getUUID());
-        String[] parts = {"TRIL", mc.getUser().getName(), mc.getFps() + " FPS",
+        String[] parts = {"TRIL", NameProtect.apply(mc.getUser().getName()), mc.getFps() + " FPS",
                 (info == null ? 0 : info.getLatency()) + " ms", LocalTime.now().format(TIME)};
         float w = 8;
         for (String s : parts) w += c.textWidth(s, 11, true) + 27;
@@ -374,8 +375,8 @@ public final class Hud {
         float x = p[0] + 10;
         for (int i = 0; i < parts.length; i++) {
             if (i == 0) c.poly(Config.from(), Config.to(), x, p[1] + 19, x + 4.5f, p[1] + 9, x + 9, p[1] + 19);
-            else c.icon(new String[]{"user", "bolt", "globe", "clock"}[i - 1], x, p[1] + 9, 10, Config.to());
-            c.text(parts[i], x + 13, p[1] + 14.5f, 11, true, i == 0 ? Config.to() : Canvas.TEXT);
+            else c.icon(new String[]{"user", "bolt", "globe", "clock"}[i - 1], x, p[1] + 9, 10, Config.accent());
+            c.text(parts[i], x + 13, p[1] + 14.5f, 11, true, i == 0 ? Config.accent() : Canvas.TEXT);
             x += c.textWidth(parts[i], 11, true) + 27;
             if (i < parts.length - 1) c.rect(x - 8, p[1] + 7, 1, 14, 0, Canvas.OUTLINE);
         }
