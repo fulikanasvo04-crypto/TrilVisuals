@@ -31,8 +31,10 @@ public final class Modules {
 
     public static final Module HITBOX = hitbox();
 
-    public static final Module SWING = add("Visuals", "SwingAnimation", false, "Своя анимация удара", "Custom swing animation")
-            .mode("mode", "Режим", "Mode", 0, new String[]{"Плавный", "Блок-хит", "Сбоку", "Крутилка"}, new String[]{"Smooth", "BlockHit", "Swipe", "Spin"})
+    public static final Module SWING = add("Visuals", "SwingAnimation", false, "Своя плавная анимация удара", "Custom smooth swing animation")
+            .mode("mode", "Режим", "Mode", 0,
+                    new String[]{"Плавный", "Блок-хит", "Сбоку", "Крутилка", "Рассечение", "Скольжение", "Дуга"},
+                    new String[]{"Smooth", "BlockHit", "Swipe", "Spin", "Slash", "Glide", "Fountain"})
             .slider("speed", "Скорость", "Speed", 1f, 0.3f, 3f, 0.1f)
             .slider("power", "Сила %", "Power %", 100, 20, 200, 5)
             .toggle("sword", "Только с мечом", "Only sword", true);
@@ -93,25 +95,26 @@ public final class Modules {
     private static Module handShaders() {
         Module m = add("Visuals", "HandShaders", false, "Неоновый шейдер, контур и блики на руках от первого лица", "Neon shader, rim glow and sparkles for first-person hands")
                 .mode("mode", "Режим", "Mode", 0,
-                        new String[]{"Тема", "Перелив", "Пульс", "Неон-контур", "Звёздный", "Кастом"},
-                        new String[]{"Theme", "Chroma", "Pulse", "Neon Rim", "Starlight", "Custom"})
+                        new String[]{"Тема", "Перелив", "Пульс", "Неон-контур", "Звёздный", "Кастом", "Сияние", "Голограмма"},
+                        new String[]{"Theme", "Chroma", "Pulse", "Neon Rim", "Starlight", "Custom", "Aurora", "Hologram"})
                 .slider("speed", "Скорость", "Speed", 1.5f, 0.2f, 5f, 0.1f)
-                .slider("glow", "Сила свечения", "Glow strength", 70, 0, 150, 5)
-                .slider("alpha", "Прозрачность %", "Opacity %", 60, 15, 100, 1)
+                .slider("glow", "Сила свечения", "Glow strength", 85, 0, 150, 5)
+                .slider("alpha", "Прозрачность %", "Opacity %", 65, 15, 100, 1)
                 .slider("r", "R", "R", 255, 0, 255, 1).slider("g", "G", "G", 90, 0, 255, 1).slider("b", "B", "B", 180, 0, 255, 1);
         for (String id : new String[]{"r", "g", "b"}) m.get(id).visible = () -> m.get("mode").index() == 5;
         return m;
     }
 
     private static Module skyShaders() {
-        Module m = add("Visuals", "SkyShaders", false, "Атмосферное небо, космос, северное сияние и звёздный купол", "Atmospheric sky dome with cosmos, sunset and aurora")
+        Module m = add("Visuals", "SkyShaders", false, "Атмосферное небо, космос, закат, сияние и падающие звёзды", "Atmospheric sky dome with cosmos, sunset, aurora and meteors")
                 .mode("mode", "Режим", "Mode", 1,
-                        new String[]{"Градиент", "Космос", "Закат", "Сияние", "Кастом"},
-                        new String[]{"Theme", "Deep Space", "Sunset", "Aurora", "Custom"})
-                .slider("alpha", "Яркость %", "Brightness %", 75, 15, 100, 1)
-                .slider("stars", "Звёзды", "Star count", 140, 0, 300, 5)
-                .slider("starBright", "Яркость звёзд", "Star glow %", 85, 10, 150, 5)
+                        new String[]{"Градиент", "Космос", "Закат", "Сияние", "Кастом", "Сакура-закат"},
+                        new String[]{"Theme", "Deep Space", "Sunset", "Aurora", "Custom", "Sakura Dusk"})
+                .slider("alpha", "Яркость %", "Brightness %", 80, 15, 100, 1)
+                .slider("stars", "Звёзды", "Star count", 180, 0, 320, 5)
+                .slider("starBright", "Яркость звёзд", "Star glow %", 95, 10, 150, 5)
                 .slider("speed", "Скорость неба", "Sky speed", 1.0f, 0.1f, 3.0f, 0.1f)
+                .toggle("shooting", "Падающие звёзды", "Shooting stars", true)
                 .toggle("fogTint", "Окрас тумана", "Horizon fog tint", true)
                 .slider("r", "R", "R", 120, 0, 255, 1).slider("g", "G", "G", 60, 0, 255, 1).slider("b", "B", "B", 255, 0, 255, 1);
         for (String id : new String[]{"r", "g", "b"}) m.get(id).visible = () -> m.get("mode").index() == 4;
@@ -122,16 +125,16 @@ public final class Modules {
         Module m = add("Visuals", "Cosmetics", false, "3D-косметика с адаптацией под плавание, воду и элитры", "3D cosmetics aligned during swimming, diving and gliding")
                 .toggle("halo", "Нимб", "Halo", true)
                 .mode("halomode", "Вид нимба", "Halo style", 0,
-                        new String[]{"Кольцо", "Корона", "Двойной", "Аура-звёзды"},
-                        new String[]{"Ring", "Crown", "Double", "Star Aura"})
+                        new String[]{"Кольцо", "Корона", "Двойной", "Аура-звёзды", "Солнечный"},
+                        new String[]{"Ring", "Crown", "Double", "Star Aura", "Solar"})
                 .toggle("wings", "Крылья", "Wings", true)
                 .mode("wingmode", "Тип крыльев", "Wing style", 0,
                         new String[]{"Ангельские", "Демонические", "Неоновые", "Бабочка"},
                         new String[]{"Angel", "Demon", "Neon", "Butterfly"})
                 .toggle("cape", "Плащ", "Cape", true)
                 .mode("capemode", "Стиль плаща", "Cape style", 1,
-                        new String[]{"Градиент", "Звёздный"},
-                        new String[]{"Gradient", "Starlight"})
+                        new String[]{"Градиент", "Звёздный", "Туманность"},
+                        new String[]{"Gradient", "Starlight", "Nebula"})
                 .toggle("orb", "Питомец-сфера", "Orb Pet", true)
                 .toggle("hat", "ChinaHat (и друзья)", "ChinaHat (+ friends)", false)
                 .mode("color", "Цвет", "Color", 0, new String[]{"Тема", "Перелив", "Кастом"}, new String[]{"Theme", "Chroma", "Custom"})
@@ -184,13 +187,14 @@ public final class Modules {
     private static Module blockOverlay() {
         Module m = add("Visuals", "BlockOverlay", false, "Кастомная и шейдерная подсветка блока под прицелом", "Custom and shader highlight for targeted block")
                 .mode("mode", "Режим", "Mode", 2,
-                        new String[]{"Контур", "Заливка + Контур", "Шейдер: Градиент", "Шейдер: Перелив", "Шейдер: Пульс"},
-                        new String[]{"Outline", "Fill + Outline", "Shader: Gradient", "Shader: Chroma", "Shader: Pulse"})
+                        new String[]{"Контур", "Заливка + Контур", "Шейдер: Градиент", "Шейдер: Перелив", "Шейдер: Пульс", "Шейдер: Голограмма"},
+                        new String[]{"Outline", "Fill + Outline", "Shader: Gradient", "Shader: Chroma", "Shader: Pulse", "Shader: Hologram"})
                 .mode("color", "Цвет", "Color", 0, new String[]{"Тема", "Кастом"}, new String[]{"Theme", "Custom"})
                 .slider("r", "R", "R", 120, 0, 255, 1).slider("g", "G", "G", 200, 0, 255, 1).slider("b", "B", "B", 255, 0, 255, 1)
                 .slider("fill", "Заливка %", "Fill Alpha %", 24, 0, 100, 1)
                 .slider("width", "Толщина линий", "Line Width", 2.0f, 0.5f, 5.0f, 0.5f)
-                .slider("speed", "Скорость шейдера", "Shader Speed", 1.5f, 0.2f, 4.0f, 0.1f);
+                .slider("speed", "Скорость шейдера", "Shader Speed", 1.5f, 0.2f, 4.0f, 0.1f)
+                .toggle("brackets", "Угловые скобки", "Corner brackets", true);
         for (String id : new String[]{"r", "g", "b"}) m.get(id).visible = () -> m.get("color").index() == 1;
         return m;
     }
@@ -245,29 +249,36 @@ public final class Modules {
     }
 
     private static Module trail() {
-        Module m = add("Visuals", "Trail", false, "След за вами", "Trail behind you")
-                .slider("length", "Длина", "Length", 20, 8, 40, 1) // must stay first: v() is the length
-                .mode("mode", "Стиль", "Style", 0, new String[]{"Неон", "Линия", "Частицы", "Пунктир"}, new String[]{"Neon", "Line", "Particles", "Dashed"})
+        Module m = add("Visuals", "Trail", false, "Светящийся неоновый след за игроком", "Glowing neon trail behind you")
+                .slider("length", "Длина", "Length", 24, 8, 44, 1) // must stay first: v() is the length
+                .mode("mode", "Стиль", "Style", 0,
+                        new String[]{"Неон", "Линия", "Частицы", "Пунктир", "Лента"},
+                        new String[]{"Neon", "Line", "Particles", "Dashed", "Ribbon"})
                 .slider("width", "Толщина", "Width", 4, 1, 10, 0.5f)
                 .mode("color", "Цвет", "Color", 0, new String[]{"Тема", "Перелив", "Кастом"}, new String[]{"Theme", "Chroma", "Custom"});
         return rgb(m, 2);
     }
 
     private static Module hitMarker() {
-        Module m = add("Visuals", "HitMarker", true, "Отметка при ударе", "Marker on hit")
-                .mode("mode", "Режим", "Mode", 0, new String[]{"Классика", "Круг", "Звезда"}, new String[]{"Classic", "Ring", "Star"})
-                .slider("size", "Размер", "Size", 10, 5, 30, 1)
-                .slider("time", "Длительность, мс", "Duration, ms", 300, 100, 800, 25)
+        Module m = add("Visuals", "HitMarker", true, "Чёткая светящаяся отметка при ударе", "Crisp glowing marker on hit")
+                .mode("mode", "Режим", "Mode", 0,
+                        new String[]{"Классика", "Круг", "Звезда", "Ромб"},
+                        new String[]{"Classic", "Ring", "Star", "Diamond"})
+                .slider("size", "Размер", "Size", 11, 5, 30, 1)
+                .slider("time", "Длительность, мс", "Duration, ms", 320, 100, 800, 25)
                 .mode("color", "Цвет", "Color", 1, new String[]{"Тема", "Белый", "Красный при крите", "Кастом"}, new String[]{"Theme", "White", "Red on crit", "Custom"});
         return rgb(m, 3);
     }
 
     private static Module crosshair() {
-        Module m = add("Visuals", "Crosshair", false, "Свой прицел вместо ванильного", "Custom crosshair")
+        Module m = add("Visuals", "Crosshair", false, "Стильный кастомный прицел с откликом на удар", "Stylish custom crosshair with hit feedback")
                 .slider("size", "Размер", "Size", 5, 2, 12, 1)
-                .mode("mode", "Стиль", "Style", 0, new String[]{"Крест", "Круг", "Точка", "Динамичный"}, new String[]{"Cross", "Circle", "Dot", "Dynamic"})
+                .mode("mode", "Стиль", "Style", 0,
+                        new String[]{"Крест", "Круг", "Точка", "Динамичный", "Скобки", "Ромб"},
+                        new String[]{"Cross", "Circle", "Dot", "Dynamic", "Brackets", "Diamond"})
                 .slider("gap", "Зазор", "Gap", 3, 0, 10, 0.5f)
                 .slider("thick", "Толщина", "Thickness", 1.6f, 0.5f, 4, 0.1f)
+                .toggle("dot", "Точка в центре", "Center dot", true)
                 .toggle("outline", "Обводка", "Outline", true)
                 .toggle("cooldown", "Показывать кулдаун удара", "Show attack cooldown", true)
                 .mode("color", "Цвет", "Color", 0, new String[]{"Тема", "Белый", "Кастом"}, new String[]{"Theme", "White", "Custom"});

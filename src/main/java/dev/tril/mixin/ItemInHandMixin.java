@@ -90,33 +90,57 @@ public class ItemInHandMixin {
         HumanoidArm arm = hand == InteractionHand.MAIN_HAND ? player.getMainArm() : player.getMainArm().getOpposite();
         float side = arm == HumanoidArm.RIGHT ? 1 : -1;
         float power = m.get("power").value / 100f;
-        float anim = (float) Math.sin(Math.sqrt(t) * Math.PI) * power;
+        // Asymmetric ease: snappy strike, silky follow-through
+        float curve = t < 0.35f ? (float) Math.sin((t / 0.35f) * (Math.PI * 0.5)) : (float) Math.cos(((t - 0.35f) / 0.65f) * (Math.PI * 0.5));
+        float anim = curve * power;
+        float smooth = t * t * (3f - 2f * t);
+        float sine = (float) Math.sin(t * Math.PI) * power;
 
         // the handle of a held tool in view space
         float px = side * 0.62f, py = -0.66f, pz = -0.76f;
         pose.translate(px, py, pz);
         switch (mode) {
-            case 1 -> {
-                pose.translate(-side * 0.14f, 0.14f, -0.1f * anim);
-                pose.mulPose(Axis.XP.rotationDegrees(-35 * anim));
-                pose.mulPose(Axis.ZP.rotationDegrees(side * 55));  // lay the blade across the screen
-                pose.mulPose(Axis.YP.rotationDegrees(side * -80)); // turn its flat side to the camera first
+            case 1 -> { // BlockHit: crisp tilted guard + snappy slash bounce
+                pose.translate(-side * 0.14f, 0.13f, -0.11f * anim);
+                pose.mulPose(Axis.XP.rotationDegrees(-38f * anim));
+                pose.mulPose(Axis.ZP.rotationDegrees(side * (52f + 10f * anim)));
+                pose.mulPose(Axis.YP.rotationDegrees(side * -78f));
             }
-            case 2 -> {
-                pose.translate(-side * 0.25f * anim, 0.08f * anim, -0.1f * anim);
-                pose.mulPose(Axis.YP.rotationDegrees(side * 80 * anim));  // sweep from the side to the centre
-                pose.mulPose(Axis.XP.rotationDegrees(-75 * anim));        // with the blade pointing forward
+            case 2 -> { // Swipe: dramatic sweeping arc with wrist twist
+                pose.translate(-side * 0.28f * anim, 0.09f * anim, -0.12f * anim);
+                pose.mulPose(Axis.YP.rotationDegrees(side * 88f * anim));
+                pose.mulPose(Axis.XP.rotationDegrees(-72f * anim));
+                pose.mulPose(Axis.ZP.rotationDegrees(side * -18f * anim));
             }
-            case 3 -> {
-                float eased = t * t * (3 - 2 * t);
-                float lift = (float) Math.sin(t * Math.PI) * power;
-                pose.translate(0, 0.1f * lift, -0.3f * lift); // away from the camera, so the blade is not clipped
-                if (t < 1) pose.mulPose(Axis.XP.rotationDegrees(-360 * eased));
+            case 3 -> { // Spin: clean 360° whip spin with gentle arc
+                pose.translate(0f, 0.12f * sine, -0.32f * sine);
+                if (t < 1f) pose.mulPose(Axis.XP.rotationDegrees(-360f * smooth));
             }
-            default -> {
-                pose.translate(0, -0.04f * anim, -0.08f * anim);
-                pose.mulPose(Axis.XP.rotationDegrees(-55 * anim));
-                pose.mulPose(Axis.ZP.rotationDegrees(side * 14 * anim));
+            case 4 -> { // Slash: sharp diagonal anime katana cut
+                pose.translate(-side * 0.34f * anim, 0.18f * anim - 0.24f * smooth * power, -0.18f * anim);
+                pose.mulPose(Axis.YP.rotationDegrees(side * (42f - 95f * smooth) * power));
+                pose.mulPose(Axis.ZP.rotationDegrees(side * (-38f + 56f * anim)));
+                pose.mulPose(Axis.XP.rotationDegrees(-62f * anim));
+            }
+            case 5 -> { // Glide: airy floating S-curve sweep
+                float wave = (float) Math.sin(t * Math.PI * 2.0) * 0.5f * power;
+                pose.translate(-side * 0.16f * sine, 0.08f * sine, -0.16f * sine);
+                pose.mulPose(Axis.XP.rotationDegrees(-46f * sine));
+                pose.mulPose(Axis.YP.rotationDegrees(side * 28f * wave));
+                pose.mulPose(Axis.ZP.rotationDegrees(side * 24f * sine));
+            }
+            case 6 -> { // Fountain: rising crescent arc with graceful dip
+                float arc = (float) Math.sin(Math.pow(t, 0.72) * Math.PI) * power;
+                pose.translate(-side * 0.12f * arc, 0.20f * arc - 0.08f * smooth * power, -0.20f * arc);
+                pose.mulPose(Axis.XP.rotationDegrees(-88f * arc));
+                pose.mulPose(Axis.YP.rotationDegrees(side * 36f * arc));
+                pose.mulPose(Axis.ZP.rotationDegrees(side * 16f * (1f - t) * sine));
+            }
+            default -> { // Smooth: buttery diagonal cleave with subtle roll
+                pose.translate(-side * 0.08f * anim, -0.02f * anim, -0.10f * anim);
+                pose.mulPose(Axis.XP.rotationDegrees(-58f * anim));
+                pose.mulPose(Axis.YP.rotationDegrees(side * 18f * anim));
+                pose.mulPose(Axis.ZP.rotationDegrees(side * 16f * anim));
             }
         }
         pose.translate(-px, -py, -pz);

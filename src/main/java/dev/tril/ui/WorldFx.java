@@ -6,6 +6,7 @@ import dev.tril.modules.Module;
 import dev.tril.modules.Modules;
 import dev.tril.render.Canvas;
 import dev.tril.render.ParticleFx;
+import dev.tril.render.VisualFx;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
@@ -48,14 +49,17 @@ final class WorldFx {
             if (Modules.KILL_EFFECT.enabled) killEffects(c, time);
             if (Modules.LUME.enabled) particles(c, mc, pt, dt);
             else sparks.clear();
+            if (Modules.BLOCK_OVERLAY.enabled) blockOverlay(c, mc, time);
         } finally {
             c.additive(false);
         }
-        if (Modules.BLOCK_OVERLAY.enabled) blockOverlay(c, mc, time);
         if (Modules.HITBOX.enabled) hitboxes(c, mc, pt);
         LivingEntity target = Game.target(mc);
         if (Modules.TARGET_ESP.enabled && target != null && mc.player.hasLineOfSight(target)) esp(c, target, pt);
-        if (Modules.HIT_MARKER.enabled) hitMarker(c);
+        if (Modules.HIT_MARKER.enabled) {
+            c.additive(true);
+            try { hitMarker(c); } finally { c.additive(false); }
+        }
         if (Modules.CROSSHAIR.enabled && mc.options.getCameraType().isFirstPerson()) crosshair(c, mc, pt, dt);
     }
 
@@ -73,7 +77,6 @@ final class WorldFx {
         int mode = m.get("mode").index(), size = Game.trail.size();
         float width = m.get("width").value;
         boolean firstPerson = mc.options.getCameraType().isFirstPerson();
-        // In first person skip the closest 4 points and anything within 0.75 blocks; F5 shows the full trail from the feet
         int endIndex = firstPerson ? Math.max(0, size - 4) : size - 1;
         double skip = firstPerson ? 0.75 : 0.0;
         Vec3 feet = mc.player.getPosition(pt);
@@ -81,40 +84,81 @@ final class WorldFx {
         for (int i = 0; i < endIndex && i + 1 < size; i++) {
             Vec3 a = p[i], b = p[i + 1];
             double moved = a.distanceTo(b);
-            if (moved < 0.02 || moved > 6) continue; // standing still or teleported
+            if (moved < 0.02 || moved > 6) continue;
             if (firstPerson && Math.hypot(b.x - feet.x, b.z - feet.z) < skip) continue;
             float f = (float) (i + 1) / size;
             long id = Game.trailCount - size + i;
-            if (mode == 2) {
+
+            if (mode == 2) { // Luminous ParticleFX wake (Stars, Orbs, Crystals)
                 double seed = id * 2.399;
                 for (int k = 0; k < 2; k++) {
-                    Vec3 at = a.lerp(b, k * 0.5).add(Math.cos(seed + k * 3) * 0.18, 0.12 + 0.12 * Math.sin(seed * 1.7 + time * 2 + k), Math.sin(seed + k * 3) * 0.18);
+                    Vec3 at = a.lerp(b, k * 0.5).add(
+                            Math.cos(seed + k * 3.1) * 0.20,
+                            0.14 + 0.14 * Math.sin(seed * 1.7 + time * 2.4 + k),
+                            Math.sin(seed + k * 3.1) * 0.20);
                     float[] s = project(at);
-                    if (s != null) drawParticle(c, (int) ((id + k) & 1), s[0], s[1], Math.clamp(focal * 0.018f * width / s[2], 1.5f, 20f) * (0.4f + 0.6f * f),
-                            time * 2 + seed, fade(trailColor(f, time), f), 0.6f);
+                    if (s != null) {
+                        int shape = switch (Math.floorMod((int) (id + k), 3)) {
+                            case 0 -> ParticleFx.STAR;
+                            case 1 -> ParticleFx.ORB;
+                            default -> ParticleFx.CRYSTAL;
+                        };
+                        float sz = Math.clamp(focal * 0.022f * width / s[2], 1.8f, 18f) * (0.35f + 0.65f * f);
+                        ParticleFx.draw(c, shape, s[0], s[1], sz, (float) (time * 2.2 + seed), fade(trailColor(f, time), f * 0.92f), 0.9f);
+                    }
                 }
                 continue;
             }
             if (mode == 3 && Math.floorMod(id, 4L) >= 2) continue;
-            // Catmull-Rom: a smooth curve through the tick positions
+
+            // Smooth 6-step Catmull-Rom curve through tick positions
             Vec3 before = p[Math.max(0, i - 1)], after = p[Math.min(size - 1, i + 2)];
             Vec3 last = a;
-            for (int k = 1; k <= 4; k++) {
-                double t = k / 4.0, t2 = t * t, t3 = t2 * t;
+            int steps = mode == 4 ? 4 : 6;
+            for (int k = 1; k <= steps; k++) {
+                double t = k / (double) steps, t2 = t * t, t3 = t2 * t;
                 Vec3 next = before.scale(-0.5 * t3 + t2 - 0.5 * t).add(a.scale(1.5 * t3 - 2.5 * t2 + 1))
                         .add(b.scale(-1.5 * t3 + 2 * t2 + 0.5 * t)).add(after.scale(0.5 * t3 - 0.5 * t2));
                 float g = (float) (i + t) / size;
+                float gPrev = (float) (i + (k - 1) / (double) steps) / size;
                 int col = trailColor(g, time);
-                if (mode == 1) {
-                    segment(c, last, next, width * 0.7f, fade(col, g));
-                } else {
-                    float w = width * (0.25f + 0.75f * g);
-                    segment(c, last, next, w * 3.5f, fade(col, 0.12f * g));
-                    segment(c, last, next, w * 2f, fade(col, 0.28f * g));
-                    segment(c, last, next, w, fade(col, g));
-                    if (mode == 0) segment(c, last, next, w * 0.35f, fade(0xFFFFFFFF, 0.7f * g));
+
+                if (mode == 4) { // Silky vertical energy Ribbon
+                    double ribH = 0.72 + width * 0.06;
+                    Vec3 aTop = last.add(0, ribH * gPrev, 0);
+                    Vec3 bTop = next.add(0, ribH * g, 0);
+                    float[] s0 = project(last), s1 = project(next), t0 = project(bTop), t1 = project(aTop);
+                    if (s0 != null && s1 != null && t0 != null && t1 != null) {
+                        c.gradQuad(fade(col, 0.34f * g), col & 0x00FFFFFF, s0[0], s0[1], s1[0], s1[1], t0[0], t0[1], t1[0], t1[1]);
+                        VisualFx.glowLine(c, s0[0], s0[1], s1[0], s1[1], Math.max(1.2f, width * 0.32f), col, g * 0.92f);
+                        c.line(Math.max(0.8f, width * 0.22f), fade(0xFFFFFFFF, 0.48f * g), t1[0], t1[1], t0[0], t0[1]);
+                    }
+                } else if (mode == 1) { // Crisp Laser Line
+                    float[] s0 = project(last), s1 = project(next);
+                    if (s0 != null && s1 != null) {
+                        c.line(width * 1.4f, fade(col, 0.28f * g), s0[0], s0[1], s1[0], s1[1]);
+                        c.line(width * 0.7f, fade(col, g), s0[0], s0[1], s1[0], s1[1]);
+                        c.line(Math.max(0.6f, width * 0.26f), fade(0xFFFFFFFF, 0.78f * g), s0[0], s0[1], s1[0], s1[1]);
+                    }
+                } else { // Neon (0) & Glowing Dashed (3)
+                    float[] s0 = project(last), s1 = project(next);
+                    if (s0 != null && s1 != null) {
+                        float w = width * (0.28f + 0.72f * g);
+                        c.line(w * 3.8f, fade(col, 0.14f * g), s0[0], s0[1], s1[0], s1[1]);
+                        c.line(w * 2.1f, fade(col, 0.32f * g), s0[0], s0[1], s1[0], s1[1]);
+                        c.line(w, fade(col, 0.96f * g), s0[0], s0[1], s1[0], s1[1]);
+                        c.line(Math.max(0.7f, w * 0.36f), fade(0xFFFFFFFF, 0.85f * g), s0[0], s0[1], s1[0], s1[1]);
+                    }
                 }
                 last = next;
+            }
+            // Delicate drifting sparkles along the Neon trail
+            if (mode == 0 && Math.floorMod(id, 3L) == 0) {
+                float[] sp = project(b.add(0, 0.12 + 0.10 * Math.sin(time * 3.0 + id), 0));
+                if (sp != null) {
+                    ParticleFx.draw(c, ParticleFx.STAR, sp[0], sp[1],
+                            Math.clamp(focal * 0.015f * width / sp[2], 1.5f, 9f) * f, (float) (time * 3 + id), fade(trailColor(f, time), f * 0.8f), 0.9f);
+                }
             }
         }
     }
@@ -717,36 +761,63 @@ final class WorldFx {
         var m = Modules.HIT_MARKER;
         float t = (System.currentTimeMillis() - Game.lastHit) / m.get("time").value;
         if (t < 0 || t >= 1) return;
-        float size = m.get("size").value, a = 1 - t;
+        float size = m.get("size").value;
+        float out = VisualFx.easeOutCubic(t);
+        float a = (float) Math.pow(1f - t, 1.25);
         int col = switch (m.get("color").index()) {
             case 1 -> 0xFFFFFFFF;
-            case 2 -> Game.crit ? 0xFFFF2A3D : 0xFFFFFFFF;
+            case 2 -> Game.crit ? 0xFFFF2B45 : 0xFFFFFFFF;
             case 3 -> custom(m);
             default -> Config.to();
         };
-        switch (m.get("mode").index()) {
-            case 1 -> {
-                float r = size * (0.4f + 1.6f * (float) ease(t));
-                c.ring(cx, cy, r, 5, fade(col, a * 0.22f));
-                c.ring(cx, cy, r, 1.5f, fade(col, a));
+        if (t < 0.28f) { // Crisp impact flash on contact frame
+            VisualFx.impactFlash(c, cx, cy, size * (0.8f + t * 1.4f), col, (1f - t / 0.28f) * 0.75f);
+        }
+        if (Game.crit) { // Expanding crit shockwave ring + tiny radiant sparks
+            VisualFx.glowRing(c, cx, cy, size * (0.55f + 1.85f * out), 1.4f, col, a * 0.52f);
+            for (int i = 0; i < 4; i++) {
+                double ang = i * Math.PI * 0.5 + out * 0.35;
+                float d = size * (0.7f + 1.45f * out);
+                ParticleFx.draw(c, ParticleFx.STAR, cx + (float) Math.cos(ang) * d, cy + (float) Math.sin(ang) * d,
+                        Math.max(2f, size * 0.32f * a), (float) ang, fade(col, a * 0.9f), 0.9f);
             }
-            case 2 -> {
-                c.glow(cx, cy, size * 1.4f, fade(col, a * 0.35f));
+        }
+        switch (m.get("mode").index()) {
+            case 1 -> { // Optical Shockwave Ring
+                float r = size * (0.45f + 1.65f * out);
+                VisualFx.glowRing(c, cx, cy, r, 1.9f, col, a);
+                if (t < 0.65f) VisualFx.glowRing(c, cx, cy, r * 0.62f, 1.1f, 0xFFFFFFFF, (1f - t / 0.65f) * 0.55f);
+            }
+            case 2 -> { // Radiant 8-point Star Flare
+                c.glow(cx, cy, size * 1.6f, fade(col, a * 0.42f));
                 for (int i = 0; i < 8; i++) {
-                    double ang = i * Math.PI / 4;
-                    float len = size * (i % 2 == 0 ? 1.5f : 0.9f) * (0.6f + 0.6f * (float) ease(t));
-                    float dx = (float) Math.cos(ang), dy = (float) Math.sin(ang);
-                    // a thin triangle gives a sharp tip
-                    c.poly(fade(col, a), fade(col, a * 0.4f), cx - dy * 1.6f, cy + dx * 1.6f, cx + dx * len, cy + dy * len, cx + dy * 1.6f, cy - dx * 1.6f);
+                    double ang = i * Math.PI / 4 + 0.12 * out;
+                    float len = size * (i % 2 == 0 ? 1.65f : 0.95f) * (0.62f + 0.62f * out);
+                    VisualFx.flareTick(c, cx, cy, size * 0.14f, len, i % 2 == 0 ? 2.1f : 1.3f, ang, col, a);
                 }
             }
-            default -> {
-                float near = size * 0.4f + size * 0.5f * (float) ease(t), far = near + size * 0.6f;
+            case 3 -> { // Rotating Optical Diamond Brackets
+                float half = size * (0.55f + 0.85f * out);
+                float arm = half * 0.46f;
+                float rot = (float) (Math.PI / 4 + out * 0.18);
+                float cs = (float) Math.cos(rot), sn = (float) Math.sin(rot);
                 for (int i = 0; i < 4; i++) {
-                    float sx = i % 2 == 0 ? 1 : -1, sy = i < 2 ? 1 : -1;
-                    c.glow(cx + sx * (near + far) / 2, cy + sy * (near + far) / 2, size * 0.7f, fade(col, a * 0.35f));
-                    c.line(5, fade(col, a * 0.22f), cx + sx * near, cy + sy * near, cx + sx * far, cy + sy * far);
-                    c.line(1.8f, fade(col, a), cx + sx * near, cy + sy * near, cx + sx * far, cy + sy * far);
+                    double ca = i * Math.PI / 2;
+                    float lx = (float) (Math.cos(ca) - Math.sin(ca)) * half;
+                    float ly = (float) (Math.cos(ca) + Math.sin(ca)) * half;
+                    float bx = cx + lx * cs - ly * sn, by = cy + lx * sn + ly * cs;
+                    float sx = (float) Math.cos(ca + Math.PI * 0.75) * arm;
+                    float sy = (float) Math.sin(ca + Math.PI * 0.75) * arm;
+                    float rx = cx + (lx + sx) * cs - (ly + sy) * sn, ry = cy + (lx + sx) * sn + (ly + sy) * cs;
+                    VisualFx.glowLine(c, bx, by, rx, ry, 1.8f, col, a);
+                }
+            }
+            default -> { // Classic Razor-Sharp Optical X
+                float near = size * 0.36f + size * 0.56f * out;
+                float far = near + size * 0.72f;
+                for (int i = 0; i < 4; i++) {
+                    double ang = Math.PI * 0.25 + i * Math.PI * 0.5;
+                    VisualFx.flareTick(c, cx, cy, near, far, 2.0f, ang, col, a);
                 }
             }
         }
@@ -757,12 +828,18 @@ final class WorldFx {
         int mode = m.get("mode").index();
         float size = m.v(), gap = m.get("gap").value, thick = m.get("thick").value;
         boolean outline = m.get("outline").on();
+        boolean dot = m.getBool("dot", true);
+        boolean showCd = m.get("cooldown").on();
         int col = switch (m.get("color").index()) {
             case 1 -> 0xFFFFFFFF;
             case 2 -> custom(m);
             default -> Config.to();
         };
         float charge = mc.player.getAttackStrengthScale(pt);
+        float hitAge = (System.currentTimeMillis() - Game.lastHit) / 220f;
+        float hitPulse = (hitAge >= 0 && hitAge < 1) ? (1f - VisualFx.easeOutCubic(hitAge)) : 0f;
+        if (hitPulse > 0f && Game.crit) col = lerp(col, 0xFFFF3652, hitPulse * 0.85f);
+        else if (Game.target(mc) != null && mc.player.distanceTo(Game.target(mc)) <= 3.6) col = lerp(col, 0xFFFFFFFF, 0.28f);
 
         float wanted = 0;
         if (mode == 3) {
@@ -770,41 +847,95 @@ final class WorldFx {
                     + (mc.player.onGround() ? 0 : 4) + 6 * mc.player.getAttackAnim(pt);
         }
         spread += (wanted - spread) * Math.min(1, dt * 14);
+        float activeGap = gap + spread + hitPulse * 2.5f;
+
+        c.additive(true);
+        try {
+            if (mode == 1) { // Glowing Circle + radial cooldown arc
+                float r = size + activeGap;
+                c.ring(cx, cy, r, thick * 2.8f, fade(col, 0.16f + 0.16f * hitPulse));
+            } else if (mode == 2) { // Optical Bokeh Dot
+                float r = Math.max(1.4f, size * 0.36f) + hitPulse * 1.1f;
+                c.glow(cx, cy, r * 5.2f, fade(col, 0.45f + 0.25f * hitPulse));
+            } else {
+                c.glow(cx, cy, Math.max(10f, (activeGap + size) * 1.35f), fade(col, 0.10f + 0.18f * hitPulse));
+            }
+        } finally {
+            c.additive(false);
+        }
 
         if (mode == 1) {
-            float r = size + gap;
-            if (outline) c.ring(cx, cy, r, thick + 2, 0xA0000000);
-            boolean charging = m.get("cooldown").on() && charge < 1;
-            c.ring(cx, cy, r, thick, charging ? fade(col, 0.3f) : col);
-            if (charging) arc(c, r, charge, thick + 0.4f, col);
+            float r = size + activeGap;
+            if (outline) c.ring(cx, cy, r, thick + 2.0f, 0xA8000000);
+            boolean charging = showCd && charge < 1;
+            c.ring(cx, cy, r, thick, charging ? fade(col, 0.28f) : col);
+            if (charging) arc(c, r, charge, thick + 0.5f, col);
+            if (dot) drawCenterDot(c, col, outline);
             return;
         }
         if (mode == 2) {
-            float r = Math.max(1.2f, size * 0.35f);
-            c.glow(cx, cy, r * 4.5f, fade(col, 0.45f));
-            if (outline) c.ring(cx, cy, r + 0.6f, 1.2f, 0xA0000000);
+            float r = Math.max(1.4f, size * 0.36f) + hitPulse * 1.1f;
+            if (outline) c.ring(cx, cy, r + 0.7f, 1.3f, 0xB0000000);
             c.rect(cx - r, cy - r, r * 2, r * 2, r, col);
-        } else {
-            float near = gap + spread, far = near + size;
-            for (int i = 0; i < 4; i++) {
-                float dx = i == 0 ? 1 : i == 1 ? -1 : 0, dy = i == 2 ? 1 : i == 3 ? -1 : 0;
-                if (outline) c.line(thick + 2, 0xA0000000, cx + dx * near, cy + dy * near, cx + dx * far, cy + dy * far);
-                c.line(thick, col, cx + dx * near, cy + dy * near, cx + dx * far, cy + dy * far);
+            c.rect(cx - r * 0.45f, cy - r * 0.45f, r * 0.9f, r * 0.9f, r * 0.45f, 0xFFFFFFFF);
+            if (showCd && charge < 1) arc(c, r + 5.5f, charge, 1.8f, col);
+            return;
+        }
+        if (mode == 4) { // Sleek Tactical Brackets (left & right curved parentheses)
+            float r = activeGap + size * 0.9f;
+            float span = 0.65f;
+            if (outline) {
+                rawArc(c, r, (float) (Math.PI - span), span * 2, thick + 2f, 0xA8000000);
+                rawArc(c, r, -span, span * 2, thick + 2f, 0xA8000000);
             }
+            rawArc(c, r, (float) (Math.PI - span), span * 2, thick, col);
+            rawArc(c, r, -span, span * 2, thick, col);
+            if (dot) drawCenterDot(c, col, outline);
+            if (showCd && charge < 1) arc(c, r + 4.5f, charge, 1.6f, col);
+            return;
         }
-        if (m.get("cooldown").on() && charge < 1) {
-            float y = cy + gap + spread + size + 6;
-            c.rect(cx - 9, y, 18, 2.5f, 1.2f, 0xA0000000);
-            c.rect(cx - 9, y, 18 * charge, 2.5f, 1.2f, col);
+        if (mode == 5) { // Hollow Optical Diamond
+            float r = activeGap + size * 0.85f;
+            float[] d = {cx, cy - r, cx + r, cy, cx, cy + r, cx - r, cy, cx, cy - r};
+            if (outline) c.line(thick + 2.0f, 0xA8000000, d);
+            c.line(thick, col, d);
+            c.line(Math.max(0.6f, thick * 0.45f), 0xCCFFFFFF, d);
+            if (dot) drawCenterDot(c, col, outline);
+            if (showCd && charge < 1) arc(c, r + 4.5f, charge, 1.6f, col);
+            return;
         }
+        // Cross (0) & Dynamic (3) with optical glow tips
+        float near = activeGap, far = near + size;
+        for (int i = 0; i < 4; i++) {
+            float dx = i == 0 ? 1 : i == 1 ? -1 : 0, dy = i == 2 ? 1 : i == 3 ? -1 : 0;
+            if (outline) c.line(thick + 2.0f, 0xAA000000, cx + dx * near, cy + dy * near, cx + dx * far, cy + dy * far);
+            c.line(thick, col, cx + dx * near, cy + dy * near, cx + dx * far, cy + dy * far);
+            c.line(Math.max(0.5f, thick * 0.35f), 0xCCFFFFFF, cx + dx * near, cy + dy * near, cx + dx * far, cy + dy * far);
+        }
+        if (dot) drawCenterDot(c, col, outline);
+        if (showCd && charge < 1) {
+            float y = cy + activeGap + size + 6;
+            c.rect(cx - 10, y, 20, 3.0f, 1.5f, 0xA8000000);
+            c.gradient(cx - 9.5f, y + 0.5f, Math.max(1f, 19 * charge), 2.0f, 1.0f, Config.from(), col);
+        }
+    }
+
+    private static void drawCenterDot(Canvas c, int col, boolean outline) {
+        if (outline) c.rect(cx - 2.0f, cy - 2.0f, 4.0f, 4.0f, 2.0f, 0xB8000000);
+        c.rect(cx - 1.15f, cy - 1.15f, 2.3f, 2.3f, 1.15f, 0xFFFFFFFF);
+        c.glow(cx, cy, 4.5f, fade(col, 0.45f));
     }
 
     /** Clockwise from 12 o'clock. */
     private static void arc(Canvas c, float r, float part, float width, int col) {
-        int steps = Math.max(1, (int) (48 * part));
+        rawArc(c, r, (float) (-Math.PI / 2), (float) (Math.PI * 2 * part), width, col);
+    }
+
+    private static void rawArc(Canvas c, float r, float start, float sweep, float width, int col) {
+        int steps = Math.max(3, (int) (Math.abs(sweep) * 14));
         float[] p = new float[(steps + 1) * 2];
         for (int i = 0; i <= steps; i++) {
-            double a = -Math.PI / 2 + Math.PI * 2 * part * i / steps;
+            double a = start + sweep * i / steps;
             p[i * 2] = cx + (float) Math.cos(a) * r;
             p[i * 2 + 1] = cy + (float) Math.sin(a) * r;
         }
@@ -844,9 +975,10 @@ final class WorldFx {
         float fill = m.getFloat("fill", 24f) / 100f;
         float lineW = m.getFloat("width", 2.0f);
         double speed = m.getFloat("speed", 1.5f);
+        boolean brackets = m.getBool("brackets", true);
         boolean isCustom = m.getInt("color", 0) == 1;
         int baseA = isCustom ? custom(m) : Config.from();
-        int baseB = isCustom ? custom(m) : Config.to();
+        int baseB = isCustom ? lerp(baseA, 0xFFFFFFFF, 0.35f) : Config.to();
 
         double pad = 0.004;
         AABB box = new AABB(pos.getX() - pad, pos.getY() - pad, pos.getZ() - pad,
@@ -859,18 +991,31 @@ final class WorldFx {
         int colBot = baseA, colTop = baseB;
         if (mode == 3) { // Shader: Chroma
             float h = (float) ((time * speed * 0.18) % 1.0);
-            colBot = 0xFF000000 | java.awt.Color.HSBtoRGB(h, 0.85f, 1f);
-            colTop = 0xFF000000 | java.awt.Color.HSBtoRGB((h + 0.25f) % 1f, 0.85f, 1f);
+            colBot = VisualFx.chroma(h, 0f, 0.85f, 1f);
+            colTop = VisualFx.chroma(h, 0.25f, 0.85f, 1f);
         } else if (mode == 4) { // Shader: Pulse
             float shift = (float) (0.5 + 0.5 * Math.sin(time * speed * 2.2));
             colBot = lerp(baseA, baseB, shift);
-            colTop = lerp(baseB, 0xFFFFFFFF, 0.25f * pulseWave);
+            colTop = lerp(baseB, 0xFFFFFFFF, 0.30f * pulseWave);
+        } else if (mode == 5) { // Shader: Hologram
+            colBot = lerp(baseA, 0xFF38F9FF, 0.45f);
+            colTop = lerp(baseB, 0xFF60A5FA, 0.45f);
         }
 
-        // Fill faces (skip for Outline-only mode 0)
+        // Targeted face index matches bhr.getDirection()
+        int hitFace = switch (bhr.getDirection()) {
+            case WEST -> 0;
+            case EAST -> 1;
+            case DOWN -> 2;
+            case UP -> 3;
+            case NORTH -> 4;
+            case SOUTH -> 5;
+        };
+
+        boolean[] front = {eye.x < box.minX, eye.x > box.maxX, eye.y < box.minY, eye.y > box.maxY, eye.z < box.minZ, eye.z > box.maxZ};
+        int[][] faces = {{0, 2, 6, 4}, {1, 3, 7, 5}, {0, 1, 5, 4}, {2, 3, 7, 6}, {0, 1, 3, 2}, {4, 5, 7, 6}};
+
         if (mode != 0 && fill > 0.01f) {
-            boolean[] front = {eye.x < box.minX, eye.x > box.maxX, eye.y < box.minY, eye.y > box.maxY, eye.z < box.minZ, eye.z > box.maxZ};
-            int[][] faces = {{0, 2, 6, 4}, {1, 3, 7, 5}, {0, 1, 5, 4}, {2, 3, 7, 6}, {0, 1, 3, 2}, {4, 5, 7, 6}};
             for (int f = 0; f < 6; f++) {
                 if (!front[f]) continue;
                 float[] pts = new float[8];
@@ -881,30 +1026,69 @@ final class WorldFx {
                     else { pts[i * 2] = s[0]; pts[i * 2 + 1] = s[1]; }
                 }
                 if (!ok) continue;
-                float fa = fill * (mode == 4 ? (0.65f + 0.55f * pulseWave) : 1.0f);
-                if (mode == 2 || mode == 3 || mode == 4) {
-                    int fc1 = fade(colBot, fa), fc2 = fade(colTop, fa);
-                    if (f == 2) fc2 = fc1; // bottom face
-                    if (f == 3) fc1 = fc2; // top face
+                float faceBoost = f == hitFace ? 1.35f : 0.85f;
+                float fa = fill * faceBoost * (mode == 4 ? (0.65f + 0.55f * pulseWave) : 1.0f);
+                if (mode >= 2) {
+                    int fc1 = fade(colBot, fa * 0.85f), fc2 = fade(colTop, fa * 0.65f);
+                    if (f == 2) fc2 = fc1;
+                    if (f == 3) fc1 = fc2;
                     c.poly(fc1, fc2, pts);
                 } else {
-                    int fc = fade(baseA, fa);
+                    int fc = fade(baseA, fa * 0.8f);
                     c.poly(fc, fc, pts);
                 }
             }
         }
 
-        // Edges
+        // Animated Hologram scanline sweep across the targeted face
+        if (mode == 5) {
+            float scanT = (float) ((time * speed * 0.7) % 1.0);
+            int[] idx = faces[hitFace];
+            Vec3 a0 = v[idx[0]].lerp(v[idx[3]], scanT);
+            Vec3 b0 = v[idx[1]].lerp(v[idx[2]], scanT);
+            float[] sa = project(a0), sb = project(b0);
+            if (sa != null && sb != null) VisualFx.glowLine(c, sa[0], sa[1], sb[0], sb[1], lineW * 1.1f, colBot, 0.92f);
+            // Secondary subtle scan grid
+            for (int r = 1; r <= 3; r++) {
+                float u = r / 4f;
+                segment(c, v[idx[0]].lerp(v[idx[3]], u), v[idx[1]].lerp(v[idx[2]], u), 0.9f, fade(colTop, 0.28f));
+            }
+        }
+
+        // Triple-pass glowing edges
         for (int i = 0; i < 8; i++) {
             for (int bit = 1; bit <= 4; bit <<= 1) {
                 if ((i & bit) != 0) continue;
                 int j = i | bit;
-                int edgeCol = (mode == 2 || mode == 3 || mode == 4)
+                int edgeCol = mode >= 2
                         ? lerp(colBot, colTop, ((i & 2) != 0 && (j & 2) != 0) ? 1f : ((i & 2) != 0 || (j & 2) != 0) ? 0.5f : 0f)
                         : baseA;
-                if (mode == 4) segment(c, v[i], v[j], lineW * 2.4f, fade(edgeCol, 0.25f * pulseWave));
-                else if (mode == 2 || mode == 3) segment(c, v[i], v[j], lineW * 2.0f, fade(edgeCol, 0.22f));
-                segment(c, v[i], v[j], lineW, fade(edgeCol, mode == 4 ? (0.7f + 0.3f * pulseWave) : 0.96f));
+                float edgeAlpha = mode == 4 ? (0.72f + 0.28f * pulseWave) : 0.96f;
+                if (mode >= 2) {
+                    segment(c, v[i], v[j], lineW * 3.0f, fade(edgeCol, 0.16f * edgeAlpha));
+                    segment(c, v[i], v[j], lineW * 1.6f, fade(edgeCol, 0.42f * edgeAlpha));
+                    segment(c, v[i], v[j], lineW * 0.85f, fade(edgeCol, edgeAlpha));
+                    segment(c, v[i], v[j], Math.max(0.65f, lineW * 0.35f), fade(0xFFFFFFFF, 0.65f * edgeAlpha));
+                } else {
+                    segment(c, v[i], v[j], lineW * 2.1f, fade(edgeCol, 0.22f));
+                    segment(c, v[i], v[j], lineW, fade(edgeCol, edgeAlpha));
+                }
+            }
+        }
+
+        // Razor-sharp glowing L-shaped corner brackets around every vertex
+        if (brackets) {
+            double arm = 0.22;
+            for (int i = 0; i < 8; i++) {
+                int col = ((i & 2) != 0) ? colTop : colBot;
+                for (int bit = 1; bit <= 4; bit <<= 1) {
+                    int j = i ^ bit;
+                    Vec3 tip = v[i].lerp(v[j], arm);
+                    float[] s0 = project(v[i]), s1 = project(tip);
+                    if (s0 != null && s1 != null) {
+                        VisualFx.glowLine(c, s0[0], s0[1], s1[0], s1[1], Math.max(1.2f, lineW * 0.95f), col, 0.92f);
+                    }
+                }
             }
         }
     }
