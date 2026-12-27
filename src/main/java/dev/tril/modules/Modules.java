@@ -28,10 +28,10 @@ public final class Modules {
             .mode("color", "Цвет", "Color", 0, new String[]{"Тема", "Перелив", "Кастом"}, new String[]{"Theme", "Chroma", "Custom"})
             .slider("r", "R", "R", 170, 0, 255, 1).slider("g", "G", "G", 90, 0, 255, 1).slider("b", "B", "B", 255, 0, 255, 1)
             .slider("size", "Размер %", "Size %", 100, 50, 160, 1).toggle("first", "От первого лица", "Show in first person", false);
-    public static final Module JUMP_CIRCLE = add("Visuals", "JumpCircle", true, "Волна в точке прыжка", "Wave where you jump");
+    public static final Module JUMP_CIRCLE = jumpCircle();
     public static final Module TRAIL = add("Visuals", "Trail", false, "След за вами", "Trail behind you").slider("length", "Длина", "Length", 20, 8, 40, 1);
-    public static final Module HIT_MARKER = add("Visuals", "HitMarker", true, "Крестик при ударе", "Cross on hit");
-    public static final Module CROSSHAIR = add("Visuals", "Crosshair", false, "Свой прицел вместо ванильного", "Custom crosshair").slider("size", "Размер", "Size", 5, 2, 12, 1);
+    public static final Module HIT_MARKER = hitMarker();
+    public static final Module CROSSHAIR = crosshair();
     public static final Module LOW_HP = add("Visuals", "LowHP", true, "Красная виньетка при малом здоровье", "Red vignette on low health").slider("hp", "HP", "HP", 8, 2, 16, 1);
     public static final Module ZOOM = add("Visuals", "Zoom", true, "Плавное приближение на C", "Smooth zoom on C").slider("factor", "Кратность", "Factor", 4, 2, 8, 1);
 
@@ -43,6 +43,12 @@ public final class Modules {
             .slider("delay", "Задержка, мс", "Delay, ms", 80, 30, 200, 5).toggle("wheel", "Колесико мыши", "Mouse wheel", true);
 
     public static final Module HITBOX = hitbox();
+
+    public static final Module SWING = add("Visuals", "SwingAnimation", false, "Своя анимация удара", "Custom swing animation")
+            .mode("mode", "Режим", "Mode", 0, new String[]{"Плавный", "Блок-хит", "Сбоку", "Крутилка"}, new String[]{"Smooth", "BlockHit", "Swipe", "Spin"})
+            .slider("speed", "Скорость", "Speed", 1f, 0.3f, 3f, 0.1f)
+            .slider("power", "Сила %", "Power %", 100, 20, 200, 5)
+            .toggle("sword", "Только с мечом", "Only sword", true);
 
     public static final Module SPRINT = add("Utils", "AutoSprint", false, "Автобег при движении вперед", "Sprints while moving forward");
     public static final Module KILL_MESSAGE = add("Utils", "KillMessage", false, "«gg» в чат после победы над игроком", "Sends gg after you defeat a player");
@@ -87,6 +93,44 @@ public final class Modules {
                 .toggle("hurt", "Краснеть при ударе", "Red on hit", true)
                 .toggle("players", "Игроки", "Players", true).toggle("mobs", "Мобы", "Mobs", true);
         for (String id : new String[]{"r", "g", "b"}) m.get(id).visible = () -> m.get("color").index() == 2;
+        return m;
+    }
+
+    private static Module jumpCircle() {
+        Module m = add("Visuals", "JumpCircle", true, "Волна в точке прыжка", "Wave where you jump")
+                .mode("mode", "Режим", "Mode", 0, new String[]{"Неон", "Двойной", "Звезда"}, new String[]{"Neon", "Double", "Star"})
+                .slider("radius", "Радиус", "Radius", 1.6f, 0.5f, 4f, 0.1f)
+                .slider("speed", "Скорость", "Speed", 1f, 0.3f, 3f, 0.1f)
+                .slider("width", "Толщина", "Thickness", 3, 1, 8, 0.5f)
+                .mode("color", "Цвет", "Color", 0, new String[]{"Тема", "Перелив", "Кастом"}, new String[]{"Theme", "Chroma", "Custom"});
+        return rgb(m, 2);
+    }
+
+    private static Module hitMarker() {
+        Module m = add("Visuals", "HitMarker", true, "Отметка при ударе", "Marker on hit")
+                .mode("mode", "Режим", "Mode", 0, new String[]{"Классика", "Круг", "Звезда"}, new String[]{"Classic", "Ring", "Star"})
+                .slider("size", "Размер", "Size", 10, 5, 30, 1)
+                .slider("time", "Длительность, мс", "Duration, ms", 300, 100, 800, 25)
+                .mode("color", "Цвет", "Color", 1, new String[]{"Тема", "Белый", "Красный при крите", "Кастом"}, new String[]{"Theme", "White", "Red on crit", "Custom"});
+        return rgb(m, 3);
+    }
+
+    private static Module crosshair() {
+        Module m = add("Visuals", "Crosshair", false, "Свой прицел вместо ванильного", "Custom crosshair")
+                .slider("size", "Размер", "Size", 5, 2, 12, 1) // id "main": keeps saved configs
+                .mode("mode", "Стиль", "Style", 0, new String[]{"Крест", "Круг", "Точка", "Динамичный"}, new String[]{"Cross", "Circle", "Dot", "Dynamic"})
+                .slider("gap", "Зазор", "Gap", 3, 0, 10, 0.5f)
+                .slider("thick", "Толщина", "Thickness", 1.6f, 0.5f, 4, 0.1f)
+                .toggle("outline", "Обводка", "Outline", true)
+                .toggle("cooldown", "Показывать кулдаун удара", "Show attack cooldown", true)
+                .mode("color", "Цвет", "Color", 0, new String[]{"Тема", "Белый", "Кастом"}, new String[]{"Theme", "White", "Custom"});
+        return rgb(m, 2);
+    }
+
+    /** R, G, B sliders that show up only while the colour mode is "custom". */
+    private static Module rgb(Module m, int customIndex) {
+        m.slider("r", "R", "R", 255, 0, 255, 1).slider("g", "G", "G", 100, 0, 255, 1).slider("b", "B", "B", 40, 0, 255, 1);
+        for (String id : new String[]{"r", "g", "b"}) m.get(id).visible = () -> m.get("color").index() == customIndex;
         return m;
     }
 

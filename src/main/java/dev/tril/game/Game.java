@@ -30,6 +30,7 @@ public final class Game {
     public static final Item[] BIND_ITEMS = {Items.NETHERITE_SCRAP, Items.ENDER_PEARL, Items.FIREWORK_ROCKET};
     public static float fov = 70;
     public static long lastHit;
+    public static boolean crit;
     private static LivingEntity attacked;
     private static float zoom = 1;
     private static long zoomTime, lastKillMessage;
@@ -55,6 +56,10 @@ public final class Game {
     }
 
     public static void attack(LivingEntity entity) {
+        // client-side estimate of the vanilla critical hit conditions, checked before the attack resets them
+        var p = Minecraft.getInstance().player;
+        crit = p != null && p.getAttackStrengthScale(0.5f) > 0.9f && p.fallDistance > 0 && !p.onGround()
+                && !p.onClimbable() && !p.isInWater() && !p.isPassenger() && !p.isSprinting();
         attacked = entity;
         lastHit = System.currentTimeMillis();
     }

@@ -116,6 +116,7 @@ public final class Canvas {
             nvgBeginFrame(vg, width, height, scale);
             ui.run();
             nvgEndFrame(vg);
+            restoreFilters(); // NanoVG samples the textures during the flush above
         }
     }
 
@@ -273,9 +274,22 @@ public final class Canvas {
         return nvglCreateImageFromHandle(vg, glId, w, h, NVG_IMAGE_NEAREST | NVG_IMAGE_NODELETE);
     }
 
+    private final java.util.Map<Integer, int[]> filters = new java.util.HashMap<>();
+
+    private void restoreFilters() {
+        filters.forEach((id, f) -> {
+            glBindTexture(GL_TEXTURE_2D, id);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, f[0]);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, f[1]);
+        });
+        filters.clear();
+    }
+
     /** The game may reset filtering on its textures, so this is applied before every draw. */
     public void nearest(int glId) {
         glBindTexture(GL_TEXTURE_2D, glId);
+        filters.computeIfAbsent(glId, id -> new int[]{glGetTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER),
+                glGetTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER)});
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     }

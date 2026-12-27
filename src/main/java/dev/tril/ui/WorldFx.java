@@ -2,6 +2,7 @@ package dev.tril.ui;
 
 import dev.tril.config.Config;
 import dev.tril.game.Game;
+import dev.tril.modules.Module;
 import dev.tril.modules.Modules;
 import dev.tril.render.Canvas;
 import net.minecraft.client.Camera;
@@ -20,6 +21,7 @@ final class WorldFx {
     private static double[] fwd, rgt, up;
     private static float focal, cx, cy;
     private static double spin;
+    private static float spread;
     private static long spinTime;
 
     static void overlay(Canvas c, Minecraft mc, float dt) {
@@ -34,13 +36,7 @@ final class WorldFx {
         float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
         double time = (System.currentTimeMillis() % 1_000_000) / 1000.0;
 
-        if (Modules.JUMP_CIRCLE.enabled) {
-            long now = System.currentTimeMillis();
-            for (Game.Wave w : Game.waves) {
-                float age = (now - w.born()) / 800f;
-                if (age < 1) circle(c, w.at(), 0.3 + 1.4 * (1 - (1 - age) * (1 - age)), 3, fade(Config.to(), 1 - age));
-            }
-        }
+        if (Modules.JUMP_CIRCLE.enabled) jumpCircles(c, time);
         if (Modules.TRAIL.enabled) {
             Vec3 last = null; int i = 0, sz = Game.trail.size();
             for (Vec3 pt3 : Game.trail) {
@@ -82,19 +78,8 @@ final class WorldFx {
         if (Modules.HITBOX.enabled) hitboxes(c, mc, pt);
         LivingEntity target = Game.target(mc);
         if (Modules.TARGET_ESP.enabled && target != null && mc.player.hasLineOfSight(target)) esp(c, target, pt);
-        float since = (System.currentTimeMillis() - Game.lastHit) / 300f;
-        if (Modules.HIT_MARKER.enabled && since < 1) {
-            float near = 4 + since * 3, far = near + 6;
-            for (int i = 0; i < 4; i++) {
-                float sx = i % 2 == 0 ? 1 : -1, sy = i < 2 ? 1 : -1;
-                c.line(2, fade(0xFFFFFF, 1 - since), cx + sx * near, cy + sy * near, cx + sx * far, cy + sy * far);
-            }
-        }
-        if (Modules.CROSSHAIR.enabled && mc.options.getCameraType().isFirstPerson()) {
-            float n = Modules.CROSSHAIR.v();
-            c.line(1.6f, Config.to(), cx - n - 3, cy, cx - 3, cy); c.line(1.6f, Config.to(), cx + 3, cy, cx + n + 3, cy);
-            c.line(1.6f, Config.to(), cx, cy - n - 3, cx, cy - 3); c.line(1.6f, Config.to(), cx, cy + 3, cx, cy + n + 3);
-        }
+        if (Modules.HIT_MARKER.enabled) hitMarker(c);
+        if (Modules.CROSSHAIR.enabled && mc.options.getCameraType().isFirstPerson()) crosshair(c, mc, pt, dt);
     }
 
     private static boolean visible(Minecraft mc, Vec3 pos) {
@@ -300,6 +285,170 @@ final class WorldFx {
                 for (int bit = 1; bit <= 4; bit <<= 1)
                     if ((i & bit) == 0) segment(c, v[i], v[i | bit], width, col);
         }
+    }
+
+    private static int custom(Module m) {
+        return 0xFF000000 | (int) m.get("r").value << 16 | (int) m.get("g").value << 8 | (int) m.get("b").value;
+    }
+
+    private static void jumpCircles(Canvas c, double time) {
+        var m = Modules.JUMP_CIRCLE;
+        int mode = m.get("mode").index();
+        double radius = m.get("radius").value;
+        float width = m.get("width").value, life = 800f / m.get("speed").value;
+        long now = System.currentTimeMillis();
+        for (Game.Wave w : Game.waves) {
+            float age = (now - w.born()) / life;
+            if (age < 0 || age >= 1.4f) continue;
+            if (mode == 1) {
+                wave(c, w.at(), age, radius, width, time);
+                // the second ring starts later and travels slower
+                wave(c, w.at(), (age - 0.2f) / 1.2f, radius * 0.65, width * 0.7f, time);
+            } else if (mode == 2) {
+                if (age >= 1) continue;
+                double r = 0.3 + (radius - 0.3) * ease(age), turn = age * 2.5 + time;
+                Vec3[] star = new Vec3[10];
+                for (int i = 0; i < 10; i++) {
+                    double a = turn + i * Math.PI / 5, k = i % 2 == 0 ? r : r * 0.45;
+                    star[i] = w.at().add(Math.cos(a) * k, 0, Math.sin(a) * k);
+                }
+                for (int i = 0; i < 10; i++) {
+                    int col = waveColor(i / 10f, time);
+                    segment(c, star[i], star[(i + 1) % 10], width * 3.5f, fade(col, 0.2f * (1 - age)));
+                    segment(c, star[i], star[(i + 1) % 10], width, fade(col, 1 - age));
+                }
+            } else if (age < 1) {
+                wave(c, w.at(), age, radius, width, time);
+                for (int tail = 1; tail <= 4; tail++) {
+                    float t = age - tail * 0.05f;
+                    if (t > 0) circle(c, w.at(), 0.3 + (radius - 0.3) * ease(t), width * 0.6f, fade(waveColor(0.5f, time), (1 - age) * (0.3f - tail * 0.05f)));
+                }
+            }
+        }
+    }
+
+    private static double ease(float t) { return 1 - (1 - t) * (1 - t); }
+
+    private static void wave(Canvas c, Vec3 at, float age, double radius, float width, double time) {
+        if (age < 0 || age >= 1) return;
+        double r = 0.3 + (radius - 0.3) * ease(age);
+        Vec3 last = at.add(r, 0, 0);
+        for (int i = 1; i <= 48; i++) {
+            double a = i * Math.PI / 24;
+            Vec3 next = at.add(Math.cos(a) * r, 0, Math.sin(a) * r);
+            int col = waveColor(i / 48f, time);
+            segment(c, last, next, width * 3, fade(col, 0.2f * (1 - age)));
+            segment(c, last, next, width, fade(col, 1 - age));
+            last = next;
+        }
+    }
+
+    private static int waveColor(float t, double time) {
+        var m = Modules.JUMP_CIRCLE;
+        return switch (m.get("color").index()) {
+            case 1 -> 0xFF000000 | java.awt.Color.HSBtoRGB((float) ((time * 0.3 + t) % 1.0), 0.75f, 1f);
+            case 2 -> custom(m);
+            // there and back, so the gradient has no seam on a closed ring
+            default -> lerp(Config.from(), Config.to(), 1 - Math.abs(t * 2 - 1));
+        };
+    }
+
+    private static void hitMarker(Canvas c) {
+        var m = Modules.HIT_MARKER;
+        float t = (System.currentTimeMillis() - Game.lastHit) / m.get("time").value;
+        if (t < 0 || t >= 1) return;
+        float size = m.get("size").value, a = 1 - t;
+        int col = switch (m.get("color").index()) {
+            case 1 -> 0xFFFFFFFF;
+            case 2 -> Game.crit ? 0xFFFF2A3D : 0xFFFFFFFF;
+            case 3 -> custom(m);
+            default -> Config.to();
+        };
+        switch (m.get("mode").index()) {
+            case 1 -> {
+                float r = size * (0.4f + 1.6f * (float) ease(t));
+                c.ring(cx, cy, r, 5, fade(col, a * 0.22f));
+                c.ring(cx, cy, r, 1.5f, fade(col, a));
+            }
+            case 2 -> {
+                c.glow(cx, cy, size * 1.4f, fade(col, a * 0.35f));
+                for (int i = 0; i < 8; i++) {
+                    double ang = i * Math.PI / 4;
+                    float len = size * (i % 2 == 0 ? 1.5f : 0.9f) * (0.6f + 0.6f * (float) ease(t));
+                    float dx = (float) Math.cos(ang), dy = (float) Math.sin(ang);
+                    // a thin triangle gives a sharp tip
+                    c.poly(fade(col, a), fade(col, a * 0.4f), cx - dy * 1.6f, cy + dx * 1.6f, cx + dx * len, cy + dy * len, cx + dy * 1.6f, cy - dx * 1.6f);
+                }
+            }
+            default -> {
+                float near = size * 0.4f + size * 0.5f * (float) ease(t), far = near + size * 0.6f;
+                for (int i = 0; i < 4; i++) {
+                    float sx = i % 2 == 0 ? 1 : -1, sy = i < 2 ? 1 : -1;
+                    c.glow(cx + sx * (near + far) / 2, cy + sy * (near + far) / 2, size * 0.7f, fade(col, a * 0.35f));
+                    c.line(5, fade(col, a * 0.22f), cx + sx * near, cy + sy * near, cx + sx * far, cy + sy * far);
+                    c.line(1.8f, fade(col, a), cx + sx * near, cy + sy * near, cx + sx * far, cy + sy * far);
+                }
+            }
+        }
+    }
+
+    private static void crosshair(Canvas c, Minecraft mc, float pt, float dt) {
+        var m = Modules.CROSSHAIR;
+        int mode = m.get("mode").index();
+        float size = m.v(), gap = m.get("gap").value, thick = m.get("thick").value;
+        boolean outline = m.get("outline").on();
+        int col = switch (m.get("color").index()) {
+            case 1 -> 0xFFFFFFFF;
+            case 2 -> custom(m);
+            default -> Config.to();
+        };
+        float charge = mc.player.getAttackStrengthScale(pt);
+
+        float wanted = 0;
+        if (mode == 3) {
+            wanted = (float) Math.min(8, mc.player.getDeltaMovement().horizontalDistance() * 22)
+                    + (mc.player.onGround() ? 0 : 4) + 6 * mc.player.getAttackAnim(pt);
+        }
+        spread += (wanted - spread) * Math.min(1, dt * 14);
+
+        if (mode == 1) {
+            float r = size + gap;
+            if (outline) c.ring(cx, cy, r, thick + 2, 0xA0000000);
+            boolean charging = m.get("cooldown").on() && charge < 1;
+            c.ring(cx, cy, r, thick, charging ? fade(col, 0.3f) : col);
+            if (charging) arc(c, r, charge, thick + 0.4f, col);
+            return;
+        }
+        if (mode == 2) {
+            float r = Math.max(1.2f, size * 0.35f);
+            c.glow(cx, cy, r * 4.5f, fade(col, 0.45f));
+            if (outline) c.ring(cx, cy, r + 0.6f, 1.2f, 0xA0000000);
+            c.rect(cx - r, cy - r, r * 2, r * 2, r, col);
+        } else {
+            float near = gap + spread, far = near + size;
+            for (int i = 0; i < 4; i++) {
+                float dx = i == 0 ? 1 : i == 1 ? -1 : 0, dy = i == 2 ? 1 : i == 3 ? -1 : 0;
+                if (outline) c.line(thick + 2, 0xA0000000, cx + dx * near, cy + dy * near, cx + dx * far, cy + dy * far);
+                c.line(thick, col, cx + dx * near, cy + dy * near, cx + dx * far, cy + dy * far);
+            }
+        }
+        if (m.get("cooldown").on() && charge < 1) {
+            float y = cy + gap + spread + size + 6;
+            c.rect(cx - 9, y, 18, 2.5f, 1.2f, 0xA0000000);
+            c.rect(cx - 9, y, 18 * charge, 2.5f, 1.2f, col);
+        }
+    }
+
+    /** Clockwise from 12 o'clock. */
+    private static void arc(Canvas c, float r, float part, float width, int col) {
+        int steps = Math.max(1, (int) (48 * part));
+        float[] p = new float[(steps + 1) * 2];
+        for (int i = 0; i <= steps; i++) {
+            double a = -Math.PI / 2 + Math.PI * 2 * part * i / steps;
+            p[i * 2] = cx + (float) Math.cos(a) * r;
+            p[i * 2 + 1] = cy + (float) Math.sin(a) * r;
+        }
+        c.line(width, col, p);
     }
 
     private static int lerp(int c1, int c2, float t) {
