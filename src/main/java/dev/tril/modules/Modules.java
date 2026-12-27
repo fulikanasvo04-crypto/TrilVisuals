@@ -14,22 +14,12 @@ public final class Modules {
             .slider("size", "Размер %", "Size %", 100, 40, 250, 5)
             .slider("glow", "Свечение %", "Glow %", 60, 0, 100, 5);
     public static final Module TARGET_ESP = esp();
-    public static final Module HAND_SHADERS = add("Visuals", "HandShaders", false, "Неоновый шейдер и подсветка рук от первого лица", "Neon shader glow for first-person hands")
-            .mode("mode", "Режим", "Mode", 0, new String[]{"Тема", "Перелив", "Пульс", "Кастом"}, new String[]{"Theme", "Chroma", "Pulse", "Custom"})
-            .slider("alpha", "Яркость %", "Intensity %", 55, 15, 100, 1)
-            .slider("speed", "Скорость", "Speed", 1.5f, 0.2f, 5f, 0.1f)
-            .slider("r", "R", "R", 255, 0, 255, 1).slider("g", "G", "G", 90, 0, 255, 1).slider("b", "B", "B", 180, 0, 255, 1);
-    public static final Module SKY_SHADERS = add("Visuals", "SkyShaders", false, "Кастомное шейдерное небо и звёздный купол", "Custom shader sky and star dome")
-            .mode("mode", "Режим", "Mode", 0, new String[]{"Градиент", "Космос", "Закат", "Кастом"}, new String[]{"Gradient", "Cosmos", "Sunset", "Custom"})
-            .slider("alpha", "Яркость %", "Brightness %", 65, 15, 100, 1)
-            .slider("stars", "Звёзды", "Stars", 90, 0, 250, 1)
-            .slider("r", "R", "R", 120, 0, 255, 1).slider("g", "G", "G", 60, 0, 255, 1).slider("b", "B", "B", 255, 0, 255, 1);
-    public static final Module COSMETICS = add("Visuals", "Cosmetics", false, "3D-косметика на игроке", "3D cosmetics on your player")
-            .toggle("halo", "Нимб", "Halo", true).toggle("cape", "Плащ", "Cape", true).toggle("wings", "Крылья", "Wings", true)
-            .mode("wingmode", "Тип крыльев", "Wing style", 0, new String[]{"Ангельские", "Демонические", "Неоновые"}, new String[]{"Angel", "Demon", "Neon"})
-            .mode("color", "Цвет", "Color", 0, new String[]{"Тема", "Перелив", "Кастом"}, new String[]{"Theme", "Chroma", "Custom"})
-            .slider("r", "R", "R", 170, 0, 255, 1).slider("g", "G", "G", 90, 0, 255, 1).slider("b", "B", "B", 255, 0, 255, 1)
-            .slider("size", "Размер %", "Size %", 100, 50, 160, 1).toggle("first", "От первого лица", "Show in first person", false);
+    public static final Module HAND_SHADERS = handShaders();
+    public static final Module SKY_SHADERS = skyShaders();
+    public static final Module COSMETICS = cosmetics();
+    public static final Module KILL_EFFECT = killEffect();
+    public static final Module BLOCK_OVERLAY = blockOverlay();
+    public static final Module FIRE_FLY = fireFly();
     public static final Module JUMP_CIRCLE = jumpCircle();
     public static final Module TRAIL = trail();
     public static final Module HIT_MARKER = hitMarker();
@@ -53,18 +43,30 @@ public final class Modules {
             .toggle("sword", "Только с мечом", "Only sword", true);
 
     public static final Module SPRINT = add("Utils", "AutoSprint", false, "Автобег при движении вперед", "Sprints while moving forward");
-    public static final Module KILL_MESSAGE = add("Utils", "KillMessage", false, "«gg» в чат после победы над игроком", "Sends gg after you defeat a player");
+    public static final Module KILL_MESSAGE = killMessage();
     public static final Module FRIENDS = add("Utils", "Friends", true, "Колесико по игроку добавляет в друзья", "Middle click a player to add a friend");
-    public static final Module OPTIMIZATION = add("Utils", "Optimization", false, "Оптимизирует FPS за счет отключения лишних эффектов и частиц", "Boosts FPS by disabling effects and particles")
-            .toggle("particles", "Без частиц", "No particles", true).toggle("fire", "Без огня на экране", "No fire overlay", true)
-            .toggle("weather", "Без погоды", "No weather", true).toggle("shadows", "Без теней существ", "No entity shadows", true)
-            .slider("drops", "Дальность дропа", "Drop distance", 32, 5, 64, 1);
-    public static final Module AUTO_SWAP = add("Utils", "AutoSwap", false, "Легитный свап шара/сферы, талисмана и тотема по бинду с имитацией действий игрока", "Swaps sphere, talisman or totem on a key")
-            .mode("first", "Предмет 1", "Item 1", 0, new String[]{"Сфера/Шар", "Талисман", "Тотем", "Зол. яблоко"}, new String[]{"Sphere", "Talisman", "Totem", "Golden apple"})
-            .mode("second", "Предмет 2", "Item 2", 0, new String[]{"Тотем", "Талисман", "Сфера/Шар", "Зол. яблоко"}, new String[]{"Totem", "Talisman", "Sphere", "Golden apple"})
-            .key("bind", "Клавиша свапа", "Swap key").slider("delay", "Задержка, мс", "Delay, ms", 80, 40, 200, 5)
-            .toggle("stop", "Остановка при свапе", "Stop while swapping", true).toggle("hotbar", "Только из хотбара", "Hotbar only", false)
+    public static final Module OPTIMIZATION = add("Utils", "Optimization", false, "Максимальный буст FPS на слабых ПК без потери видимости PvP", "Max FPS boost for weak PCs without hurting PvP clarity")
+            .toggle("particles", "Без ванильных частиц", "No vanilla particles", true)
+            .toggle("keep_crits", "Оставлять криты", "Keep crit particles", true)
+            .toggle("fire", "Без огня и оверлеев", "No fire & overlays", true)
+            .toggle("weather", "Без погоды", "No weather", true)
+            .toggle("shadows", "Без теней сущностей", "No entity shadows", true)
+            .toggle("falling", "Без песка / стендов", "No falling / stands", true)
+            .toggle("fog", "Без тумана", "No fog", true)
+            .slider("drops", "Дальность дропа", "Drop distance", 32, 5, 64, 1)
+            .slider("entities", "Дальность сущностей", "Entity distance", 48, 12, 96, 2)
+            .toggle("unfocused_fps", "Лимит FPS без фокуса", "Unfocused FPS limit", true);
+
+    public static final Module AUTO_COMMAND = add("Utils", "AutoCommand", false, "3 слота команд по биндам на клавиши", "3 quick command slots bound to keys")
+            .text("cmd1", "Команда 1", "Command 1", "/spawn", 64)
+            .key("key1", "Бинд 1", "Bind 1")
+            .text("cmd2", "Команда 2", "Command 2", "/home", 64)
+            .key("key2", "Бинд 2", "Bind 2")
+            .text("cmd3", "Команда 3", "Command 3", "/ec", 64)
+            .key("key3", "Бинд 3", "Bind 3")
             .toggle("notify", "Уведомления", "Notifications", true);
+
+    public static final Module DEATH_COORDS = add("Utils", "DeathCoords", true, "Вывод координат смерти X, Y, Z в чат", "Prints death coordinates X, Y, Z in chat");
 
     public static final Module ELYTRA_SWAP = add("Utils", "ElytraSwap", false, "Свап нагрудника и элитр строго по бинду", "Swaps chestplate and elytra on a key")
             .key("bind", "Клавиша свапа", "Swap key")
@@ -77,7 +79,12 @@ public final class Modules {
     public static final Module AUTO_RESPAWN = add("Utils", "AutoRespawn", false, "Автоматическое возрождение после смерти", "Respawns you after death")
             .slider("delay", "Задержка, мс", "Delay, ms", 500, 0, 1000, 50);
 
-    public static final Module WATERMARK = hud("WaterMark", "Ник, FPS, пинг и время", "Name, FPS, ping and time");
+    public static final Module WATERMARK = hud("WaterMark", "Стеклянный логотип TrilVisuals, ник, FPS, пинг, время и IP", "TrilVisuals glass logo, name, FPS, ping, time and IP")
+            .toggle("nick", "Ник", "Nickname", true)
+            .toggle("fps", "FPS", "FPS", true)
+            .toggle("ping", "Пинг", "Ping", true)
+            .toggle("time", "Время", "Time", true)
+            .toggle("ip", "IP сервера", "Server IP", false);
     public static final Module TARGET_HUD = hud("TargetHUD", "Информация о цели", "Target information");
     public static final Module BINDS = hud("HelperBinds", "Z, X, V выбирают трапку, перл, фейерверк в хотбаре", "Z, X, V select trap, pearl, rocket in hotbar");
     public static final Module POTIONS = hud("Potions", "Активные эффекты", "Active effects");
@@ -88,13 +95,115 @@ public final class Modules {
     public static final Module NOTIFY = hud("Notifications", "Уведомления о событиях", "Event notifications");
     public static final Module KEYCAPS = hud("KeyCaps", "Отображение нажатых клавиш", "Pressed keys overlay");
 
+    private static Module handShaders() {
+        Module m = add("Visuals", "HandShaders", false, "Неоновый шейдер, контур и блики на руках от первого лица", "Neon shader, rim glow and sparkles for first-person hands")
+                .mode("mode", "Режим", "Mode", 0,
+                        new String[]{"Тема", "Перелив", "Пульс", "Неон-контур", "Звёздный", "Кастом"},
+                        new String[]{"Theme", "Chroma", "Pulse", "Neon Rim", "Starlight", "Custom"})
+                .slider("speed", "Скорость", "Speed", 1.5f, 0.2f, 5f, 0.1f)
+                .slider("glow", "Сила свечения", "Glow strength", 70, 0, 150, 5)
+                .slider("alpha", "Прозрачность %", "Opacity %", 60, 15, 100, 1)
+                .slider("r", "R", "R", 255, 0, 255, 1).slider("g", "G", "G", 90, 0, 255, 1).slider("b", "B", "B", 180, 0, 255, 1);
+        for (String id : new String[]{"r", "g", "b"}) m.get(id).visible = () -> m.get("mode").index() == 5;
+        return m;
+    }
+
+    private static Module skyShaders() {
+        Module m = add("Visuals", "SkyShaders", false, "Атмосферное небо, космос, северное сияние и звёздный купол", "Atmospheric sky dome with cosmos, sunset and aurora")
+                .mode("mode", "Режим", "Mode", 1,
+                        new String[]{"Градиент", "Космос", "Закат", "Сияние", "Кастом"},
+                        new String[]{"Theme", "Deep Space", "Sunset", "Aurora", "Custom"})
+                .slider("alpha", "Яркость %", "Brightness %", 75, 15, 100, 1)
+                .slider("stars", "Звёзды", "Star count", 140, 0, 300, 5)
+                .slider("starBright", "Яркость звёзд", "Star glow %", 85, 10, 150, 5)
+                .slider("speed", "Скорость неба", "Sky speed", 1.0f, 0.1f, 3.0f, 0.1f)
+                .toggle("fogTint", "Окрас тумана", "Horizon fog tint", true)
+                .slider("r", "R", "R", 120, 0, 255, 1).slider("g", "G", "G", 60, 0, 255, 1).slider("b", "B", "B", 255, 0, 255, 1);
+        for (String id : new String[]{"r", "g", "b"}) m.get(id).visible = () -> m.get("mode").index() == 4;
+        return m;
+    }
+
+    private static Module cosmetics() {
+        Module m = add("Visuals", "Cosmetics", false, "3D-косметика с адаптацией под плавание, воду и элитры", "3D cosmetics aligned during swimming, diving and gliding")
+                .toggle("halo", "Нимб", "Halo", true)
+                .mode("halomode", "Вид нимба", "Halo style", 0,
+                        new String[]{"Кольцо", "Корона", "Двойной", "Аура-звёзды"},
+                        new String[]{"Ring", "Crown", "Double", "Star Aura"})
+                .toggle("wings", "Крылья", "Wings", true)
+                .mode("wingmode", "Тип крыльев", "Wing style", 0,
+                        new String[]{"Ангельские", "Демонические", "Неоновые", "Бабочка"},
+                        new String[]{"Angel", "Demon", "Neon", "Butterfly"})
+                .toggle("cape", "Плащ", "Cape", true)
+                .mode("capemode", "Стиль плаща", "Cape style", 1,
+                        new String[]{"Градиент", "Звёздный"},
+                        new String[]{"Gradient", "Starlight"})
+                .toggle("orb", "Питомец-сфера", "Orb Pet", true)
+                .toggle("hat", "ChinaHat (и друзья)", "ChinaHat (+ friends)", false)
+                .mode("color", "Цвет", "Color", 0, new String[]{"Тема", "Перелив", "Кастом"}, new String[]{"Theme", "Chroma", "Custom"})
+                .slider("r", "R", "R", 170, 0, 255, 1).slider("g", "G", "G", 90, 0, 255, 1).slider("b", "B", "B", 255, 0, 255, 1)
+                .slider("size", "Размер %", "Size %", 100, 50, 160, 1)
+                .toggle("first", "От первого лица", "Show in first person", false);
+        m.get("halomode").visible = () -> m.get("halo").on();
+        m.get("wingmode").visible = () -> m.get("wings").on();
+        m.get("capemode").visible = () -> m.get("cape").on();
+        for (String id : new String[]{"r", "g", "b"}) m.get(id).visible = () -> m.get("color").index() == 2;
+        return m;
+    }
+
+    private static Module killMessage() {
+        Module m = add("Utils", "KillMessage", false, "Автосообщение в чат после победы над игроком", "Sends a message after defeating a player")
+                .mode("mode", "Стиль", "Style", 0,
+                        new String[]{"Классика", "Токсик / Флекс", "Кастом"},
+                        new String[]{"Classic", "Flex / Toxic", "Custom"})
+                .text("custom", "Шаблон ({name})", "Template ({name})", "gg {name}! | TrilVisuals", 96)
+                .toggle("no_friends", "Не писать друзьям", "Ignore friends", true);
+        m.get("custom").visible = () -> m.get("mode").index() == 2;
+        return m;
+    }
+
+    private static Module killEffect() {
+        Module m = add("Visuals", "KillEffect", true, "Зрелищный эффект на месте смерти противника", "Visual effect where an enemy dies")
+                .mode("mode", "Режим", "Mode", 0,
+                        new String[]{"Дрон", "Молния", "Вознесение", "Салют"},
+                        new String[]{"Drone", "Lightning", "Ascension", "Firework"})
+                .slider("scale", "Размер %", "Scale %", 100, 60, 180, 5)
+                .mode("color", "Цвет", "Color", 0, new String[]{"Тема", "Перелив", "Кастом"}, new String[]{"Theme", "Chroma", "Custom"});
+        return rgb(m, 2);
+    }
+
+    private static Module blockOverlay() {
+        Module m = add("Visuals", "BlockOverlay", false, "Кастомная и шейдерная подсветка блока под прицелом", "Custom and shader highlight for targeted block")
+                .mode("mode", "Режим", "Mode", 2,
+                        new String[]{"Контур", "Заливка + Контур", "Шейдер: Градиент", "Шейдер: Перелив", "Шейдер: Пульс"},
+                        new String[]{"Outline", "Fill + Outline", "Shader: Gradient", "Shader: Chroma", "Shader: Pulse"})
+                .mode("color", "Цвет", "Color", 0, new String[]{"Тема", "Кастом"}, new String[]{"Theme", "Custom"})
+                .slider("r", "R", "R", 120, 0, 255, 1).slider("g", "G", "G", 200, 0, 255, 1).slider("b", "B", "B", 255, 0, 255, 1)
+                .slider("fill", "Заливка %", "Fill Alpha %", 24, 0, 100, 1)
+                .slider("width", "Толщина линий", "Line Width", 2.0f, 0.5f, 5.0f, 0.5f)
+                .slider("speed", "Скорость шейдера", "Shader Speed", 1.5f, 0.2f, 4.0f, 0.1f);
+        for (String id : new String[]{"r", "g", "b"}) m.get(id).visible = () -> m.get("color").index() == 1;
+        return m;
+    }
+
+    private static Module fireFly() {
+        Module m = add("Visuals", "FireFly", false, "Атмосферные светлячки со шлейфом вокруг игрока", "Ambient glowing fireflies drifting around you")
+                .slider("count", "Количество", "Count", 40, 15, 100, 1)
+                .slider("radius", "Радиус спавна", "Spawn Radius", 8, 3, 14, 0.5f)
+                .slider("size", "Размер", "Size", 100, 50, 200, 5)
+                .slider("speed", "Скорость полёта", "Flight Speed", 1.0f, 0.3f, 3.0f, 0.1f)
+                .mode("color", "Цвет", "Color", 0,
+                        new String[]{"Тема", "Тёплый золотой", "Перелив", "Кастом"},
+                        new String[]{"Theme", "Warm Gold", "Chroma", "Custom"});
+        return rgb(m, 3);
+    }
+
     private static Module esp() {
         Module m = add("Visuals", "TargetESP", true, "Подсветка текущей цели", "Highlights current target")
                 .mode("mode", "Режим", "Mode", 0, new String[]{"Кольцо", "Души", "Ромб", "Цепи", "Молнии", "Атом", "Спираль", "Руны", "Куб"},
                         new String[]{"Ring", "Souls", "Diamond", "Chains", "Lightning", "Atom", "Helix", "Sigil", "Box"})
                 .slider("speed", "Скорость", "Speed", 1.5f, 0, 5, 0.1f)
                 .slider("size", "Размер %", "Size %", 100, 30, 200, 1)
-                .mode("color", "Цвет", "Color", 0, new String[]{"Тема", "Кастом", "Перелив"}, new String[]{"Theme", "Custom", "Chroma"}) // new values go last: the index is saved
+                .mode("color", "Цвет", "Color", 0, new String[]{"Тема", "Кастом", "Перелив"}, new String[]{"Theme", "Custom", "Chroma"})
                 .slider("r", "R", "R", 255, 0, 255, 1).slider("g", "G", "G", 100, 0, 255, 1).slider("b", "B", "B", 255, 0, 255, 1);
         for (String id : new String[]{"r", "g", "b"}) m.get(id).visible = () -> m.get("color").index() == 1;
         return m;
@@ -142,7 +251,7 @@ public final class Modules {
 
     private static Module crosshair() {
         Module m = add("Visuals", "Crosshair", false, "Свой прицел вместо ванильного", "Custom crosshair")
-                .slider("size", "Размер", "Size", 5, 2, 12, 1) // id "main": keeps saved configs
+                .slider("size", "Размер", "Size", 5, 2, 12, 1)
                 .mode("mode", "Стиль", "Style", 0, new String[]{"Крест", "Круг", "Точка", "Динамичный"}, new String[]{"Cross", "Circle", "Dot", "Dynamic"})
                 .slider("gap", "Зазор", "Gap", 3, 0, 10, 0.5f)
                 .slider("thick", "Толщина", "Thickness", 1.6f, 0.5f, 4, 0.1f)

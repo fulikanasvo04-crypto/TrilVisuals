@@ -43,7 +43,7 @@ public final class MiddleClickPearl {
         }
         if (requested) {
             requested = false;
-            if (state == State.IDLE && !AutoSwap.busy() && !ElytraSwap.busy()) start(mc);
+            if (state == State.IDLE && !ElytraSwap.busy()) start(mc);
         }
         if (state == State.IDLE || wait-- > 0) return;
         var inventory = mc.player.getInventory();

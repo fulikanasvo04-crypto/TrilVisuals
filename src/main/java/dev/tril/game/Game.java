@@ -19,15 +19,26 @@ import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayDeque;
 import java.util.HashSet;
+import java.util.Random;
 import java.util.Set;
 
 /** Per-tick game logic and the state the renderers read. */
 public final class Game {
     public record Wave(Vec3 at, long born) {}
+    public record KillEvent(Vec3 pos, long born, int mode) {}
 
     public static final ArrayDeque<Wave> waves = new ArrayDeque<>();
     public static final ArrayDeque<Vec3> trail = new ArrayDeque<>();
+    public static final ArrayDeque<KillEvent> killEvents = new ArrayDeque<>();
     public static final Item[] BIND_ITEMS = {Items.NETHERITE_SCRAP, Items.ENDER_PEARL, Items.FIREWORK_ROCKET};
+    private static final String[] CLASSIC_KILL = {"gg", "gf", "wp", "gg wp"};
+    private static final String[] FLEX_KILL = {
+            "easy", "ez clap", "sit down", "outplayed", "better luck next time",
+            "too slow", "try harder", "skill diff", "dropped", "clean combo"
+    };
+    private static final Random RNG = new Random();
+    private static String lastKillText = "";
+
     public static float fov = 70;
     /** Total number of trail points ever added; gives every point a stable id. */
     public static long trailCount;
@@ -60,7 +71,6 @@ public final class Game {
     public static LivingEntity attacked() { return attacked; }
 
     public static void attack(LivingEntity entity) {
-        // client-side estimate of the vanilla critical hit conditions, checked before the attack resets them
         var p = Minecraft.getInstance().player;
         crit = p != null && p.getAttackStrengthScale(0.5f) > 0.9f && p.fallDistance > 0 && !p.onGround()
                 && !p.onClimbable() && !p.isInWater() && !p.isPassenger() && !p.isSprinting();
@@ -99,6 +109,7 @@ public final class Game {
         Actions.run();
         Optimizer.tick(mc);
         AutoRespawn.tick(mc);
+        DeathCoords.tick(mc);
         var screen = mc.gui.screen();
         if (screen instanceof TitleScreen && Overlay.healthy()) {
             if (!accountRestored && !Config.data.account.isEmpty()) Accounts.use(Config.data.account);
@@ -111,13 +122,14 @@ public final class Game {
         if (mc.player == null || mc.level == null) {
             trail.clear();
             waves.clear();
+            killEvents.clear();
             attacked = null;
             return;
         }
         if (shift && mc.gui.screen() == null) mc.gui.setScreen(new ClickScreen());
         boolean free = mc.gui.screen() == null;
 
-        AutoSwap.tick(mc);
+        AutoCommand.tick(mc);
         ElytraSwap.tick(mc);
         MiddleClickPearl.tick(mc);
 
@@ -132,6 +144,9 @@ public final class Game {
         trailCount++;
         while (trail.size() > (int) Modules.TRAIL.v()) trail.poll();
 
+        long now = System.currentTimeMillis();
+        killEvents.removeIf(e -> now - e.born > 3600);
+
         int[] keys = {GLFW.GLFW_KEY_Z, GLFW.GLFW_KEY_X, GLFW.GLFW_KEY_V};
         for (int i = 0; i < keys.length; i++) {
             if (!pressed(keys[i], down(mc, keys[i])) || !free || !Modules.BINDS.enabled) continue;
@@ -143,7 +158,6 @@ public final class Game {
         }
 
         boolean middle = GLFW.glfwGetMouseButton(mc.getWindow().handle(), GLFW.GLFW_MOUSE_BUTTON_MIDDLE) == GLFW.GLFW_PRESS;
-        // with the pearl on the middle button, friends are added only by aiming straight at them
         boolean shared = Modules.PEARL.enabled && Modules.PEARL.get("bind").index() == GLFW.GLFW_MOUSE_BUTTON_MIDDLE;
         if (pressed(-2, middle) && free && Modules.FRIENDS.enabled && (!shared || MiddleClickPearl.friendClick(mc))
                 && target(mc) instanceof Player friend) {
@@ -155,13 +169,38 @@ public final class Game {
         }
 
         if (attacked != null && attacked.isDeadOrDying()) {
-            long now = System.currentTimeMillis();
-            // at most one message per 5 s, only for players hit moments ago
-            if (Modules.KILL_MESSAGE.enabled && attacked instanceof Player && now - lastHit < 3000 && now - lastKillMessage > 5000) {
-                mc.player.connection.sendChat("gg");
-                lastKillMessage = now;
+            boolean recentHit = now - lastHit < 4000;
+            if (recentHit && Modules.KILL_EFFECT.enabled) {
+                killEvents.add(new KillEvent(attacked.position(), now, Modules.KILL_EFFECT.getInt("mode", 0)));
+                while (killEvents.size() > 6) killEvents.poll();
+            }
+            if (recentHit && Modules.KILL_MESSAGE.enabled && attacked instanceof Player targetPlayer && now - lastKillMessage > 3500) {
+                String victim = targetPlayer.getName().getString();
+                boolean isFriend = Config.data.friends.contains(victim);
+                if (!(Modules.KILL_MESSAGE.getBool("no_friends", true) && isFriend)) {
+                    String msg = buildKillMessage(victim);
+                    if (!msg.isEmpty()) {
+                        mc.player.connection.sendChat(msg);
+                        lastKillMessage = now;
+                    }
+                }
             }
             attacked = null;
         }
+    }
+
+    private static String buildKillMessage(String victimName) {
+        int mode = Modules.KILL_MESSAGE.getInt("mode", 0);
+        if (mode == 2) {
+            String template = Modules.KILL_MESSAGE.getText("custom", "gg {name}! | TrilVisuals").trim();
+            return template.replace("{name}", victimName);
+        }
+        String[] pool = mode == 1 ? FLEX_KILL : CLASSIC_KILL;
+        String chosen = pool[RNG.nextInt(pool.length)];
+        if (pool.length > 1 && chosen.equals(lastKillText)) {
+            chosen = pool[(RNG.nextInt(pool.length - 1) + 1 + java.util.Arrays.asList(pool).indexOf(chosen)) % pool.length];
+        }
+        lastKillText = chosen;
+        return chosen;
     }
 }

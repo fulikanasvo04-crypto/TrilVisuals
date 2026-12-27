@@ -2,9 +2,9 @@ package dev.tril.modules;
 
 import java.util.function.BooleanSupplier;
 
-/** One ClickGUI option. Toggles are 0/1, modes are an index, keys are a GLFW code (0 = none). */
+/** One ClickGUI option. Toggles are 0/1, modes are an index, keys are a GLFW code (0 = none), text uses textValue. */
 public final class Setting {
-    public enum Type { SLIDER, TOGGLE, MODE, KEY }
+    public enum Type { SLIDER, TOGGLE, MODE, KEY, TEXT }
 
     public final Type type;
     public final String id, ru, en;
@@ -12,6 +12,9 @@ public final class Setting {
     public String[] ruModes, enModes;
     public BooleanSupplier visible = () -> true;
     public float value;
+    public String textValue = "";
+    public String defaultText = "";
+    public int maxLength = 64;
 
     Setting(Type type, String id, String ru, String en, float value, float min, float max, float step) {
         this.type = type;
@@ -29,5 +32,10 @@ public final class Setting {
 
     public void set(float raw) {
         value = Math.clamp(Math.round(raw / step) * step, min, max);
+    }
+
+    public void setText(String raw) {
+        if (raw == null) raw = "";
+        textValue = raw.length() > maxLength ? raw.substring(0, maxLength) : raw;
     }
 }

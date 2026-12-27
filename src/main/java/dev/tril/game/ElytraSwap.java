@@ -38,7 +38,7 @@ public final class ElytraSwap {
         }
         if (requested) {
             requested = false;
-            if (step < 0 && !AutoSwap.busy()) start(mc);
+            if (step < 0) start(mc);
         }
         // once started, the sequence is always finished, so no item is left on the cursor
         if (step < 0 || wait-- > 0) return;

@@ -253,6 +253,82 @@ public final class Canvas {
         }
     }
 
+    /** 1px rounded gradient stroke border. */
+    public void gradientBorder(float x, float y, float w, float h, float r, float width, int from, int to) {
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            NVGPaint edge = nvgLinearGradient(vg, x, y, x + w, y + h, color(from, NVGColor.malloc(s)), color(to, NVGColor.malloc(s)), NVGPaint.malloc(s));
+            nvgBeginPath(vg);
+            nvgRoundedRect(vg, x + width * 0.5f, y + width * 0.5f, w - width, h - width, Math.max(0, r - width * 0.5f));
+            nvgStrokePaint(vg, edge);
+            nvgStrokeWidth(vg, width);
+            nvgStroke(vg);
+        }
+    }
+
+    /** Soft dark glass panel with a 1px theme gradient border. */
+    public void glassPanel(float x, float y, float w, float h, float r, int fillArgb, int from, int to) {
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            NVGPaint shadow = nvgBoxGradient(vg, x, y + 4, w, h, r + 3, 18, color(0x80000000, NVGColor.malloc(s)), color(0, NVGColor.malloc(s)), NVGPaint.malloc(s));
+            nvgBeginPath(vg);
+            nvgRect(vg, x - 18, y - 14, w + 36, h + 36);
+            nvgFillPaint(vg, shadow);
+            nvgFill(vg);
+            NVGPaint back = nvgImagePattern(vg, -tx / ts, -ty / ts, width / ts, height / ts, 0, blurImage, 1, NVGPaint.malloc(s));
+            nvgBeginPath(vg);
+            nvgRoundedRect(vg, x, y, w, h, r);
+            nvgFillPaint(vg, back);
+            nvgFill(vg);
+            rect(x, y, w, h, r, fillArgb);
+            gradientBorder(x, y, w, h, r, 1f, from, to);
+        }
+    }
+
+    /** Glowing text with a soft blurred halo behind it. */
+    public void glowText(String text, float x, float y, float size, boolean bold, int argb, int glowArgb, float blur) {
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            nvgFontFace(vg, bold ? "bold" : "medium");
+            nvgFontSize(vg, size);
+            nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+            nvgFontBlur(vg, blur);
+            nvgFillColor(vg, color(glowArgb, NVGColor.malloc(s)));
+            nvgText(vg, x, y, text);
+            nvgFontBlur(vg, 0);
+            nvgFillColor(vg, color(argb, NVGColor.malloc(s)));
+            nvgText(vg, x, y, text);
+        }
+    }
+
+    /** Faceted vector crystal/diamond mark with soft theme glow. */
+    public void crystal(float cx, float cy, float size, int from, int to) {
+        float h = size * 0.56f, w = size * 0.44f;
+        glow(cx, cy, size * 0.95f, (0x55 << 24) | (from & 0xFFFFFF));
+        poly(from, to, cx, cy - h, cx + w, cy - h * 0.08f, cx, cy + h * 0.25f);
+        poly(to, from, cx, cy - h, cx, cy + h * 0.25f, cx - w, cy - h * 0.08f);
+        poly(0xDDFFFFFF, from, cx, cy - h, cx + w * 0.42f, cy - h * 0.05f, cx, cy - h * 0.2f);
+        poly(to, from, cx - w, cy - h * 0.08f, cx, cy + h * 0.25f, cx, cy + h);
+        poly(from, 0xFFFFFFFF, cx + w, cy - h * 0.08f, cx, cy + h, cx, cy + h * 0.25f);
+        line(Math.max(0.8f, size * 0.055f), 0xB8FFFFFF, cx, cy - h, cx + w, cy - h * 0.08f, cx, cy + h, cx - w, cy - h * 0.08f, cx, cy - h);
+    }
+
+    /** Smooth elliptical orbital arc for the cosmic main menu. */
+    public void orbit(float cx, float cy, float rx, float ry, float rot, float start, float end, float width, int argb) {
+        int steps = 96;
+        float[] pts = new float[(steps + 1) * 2];
+        float cs = (float) Math.cos(rot), sn = (float) Math.sin(rot);
+        for (int i = 0; i <= steps; i++) {
+            float a = start + (end - start) * i / steps;
+            float lx = (float) Math.cos(a) * rx, ly = (float) Math.sin(a) * ry;
+            pts[i * 2] = cx + lx * cs - ly * sn;
+            pts[i * 2 + 1] = cy + lx * sn + ly * cs;
+        }
+        line(width, argb, pts);
+    }
+
+    /** Draws a square texture region or fallback initial with rounded clipping. */
+    public void circleGlow(float cx, float cy, float r, int argb) {
+        glow(cx, cy, r, argb);
+    }
+
     public void line(float width, int argb, float... points) {
         try (MemoryStack s = MemoryStack.stackPush()) {
             nvgBeginPath(vg);

@@ -42,6 +42,11 @@ public final class Module {
         return def;
     }
 
+    public String getText(String id, String def) {
+        for (Setting s : settings) if (s.id.equals(id)) return s.textValue;
+        return def;
+    }
+
     Module slider(String ruLabel, String enLabel, float value, float min, float max) {
         return slider("main", ruLabel, enLabel, value, min, max, 1);
     }
@@ -66,6 +71,15 @@ public final class Module {
 
     Module key(String id, String ruLabel, String enLabel) {
         settings.add(new Setting(Setting.Type.KEY, id, ruLabel, enLabel, 0, 0, 512, 1));
+        return this;
+    }
+
+    Module text(String id, String ruLabel, String enLabel, String def, int maxLength) {
+        Setting s = new Setting(Setting.Type.TEXT, id, ruLabel, enLabel, 0, 0, 0, 1);
+        s.defaultText = def;
+        s.textValue = def;
+        s.maxLength = maxLength;
+        settings.add(s);
         return this;
     }
 }

@@ -30,32 +30,61 @@ public final class HandShader {
             uniform sampler2D depthTex;
             uniform vec3 colorA, colorB;
             uniform vec2 texel;
-            uniform float time, intensity;
+            uniform float time, opacity, glow;
             uniform int mode;
 
             float mask(vec2 p) { return step(0.000001, texture(depthTex, p).r); }
 
             vec3 hue(float h) { return clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); }
 
+            float hash(vec2 p) {
+                return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+            }
+
             void main() {
-                float inside = mask(uv), around = 0.0;
+                float inside = mask(uv), around = 0.0, wide = 0.0;
                 for (int i = 0; i < 12; i++) {
                     float a = float(i) * 0.5235988;
                     vec2 dir = vec2(cos(a), sin(a)) * texel;
-                    around += mask(uv + dir * 3.0) + mask(uv + dir * 8.0);
+                    around += mask(uv + dir * 2.5) + mask(uv + dir * 6.5);
+                    wide += mask(uv + dir * 13.0);
                 }
                 around /= 24.0;
-                if (inside < 0.5 && around <= 0.0) discard;
+                wide /= 12.0;
+                if (inside < 0.5 && around <= 0.0 && wide <= 0.0) discard;
 
-                float wave = 0.5 + 0.5 * sin((uv.x + uv.y) * 7.0 - time * 2.0);
+                float wave = 0.5 + 0.5 * sin((uv.x + uv.y) * 7.5 - time * 2.2);
                 vec3 tint = mix(colorA, colorB, wave);
-                if (mode == 1) tint = hue(fract((uv.x + uv.y) * 0.6 - time * 0.15));
-                float pulse = mode == 2 ? 0.55 + 0.45 * sin(time * 3.0) : 1.0;
+                if (mode == 1) tint = hue(fract((uv.x + uv.y) * 0.65 - time * 0.16)); // Chroma
+                float pulse = mode == 2 ? (0.48 + 0.52 * sin(time * 3.4)) : 1.0; // Pulse
 
-                float rim = inside > 0.5 ? 1.0 - around : around;
-                float sheen = pow(0.5 + 0.5 * sin((uv.x - uv.y) * 28.0 + time * 2.5), 8.0);
-                float alpha = inside > 0.5 ? 0.28 + 0.6 * rim + 0.22 * sheen : rim * 1.4;
-                color = vec4(tint + sheen * 0.3 * inside, clamp(alpha * intensity * pulse, 0.0, 0.85));
+                float rim = inside > 0.5 ? (1.0 - around) : (around * 0.85 + wide * 0.45);
+                float sheen = pow(0.5 + 0.5 * sin((uv.x - uv.y) * 28.0 + time * 2.6), 7.0);
+                float sparkle = 0.0;
+
+                if (mode == 4) { // Starlight
+                    vec2 grid = floor(uv * 56.0);
+                    vec2 local = fract(uv * 56.0) - 0.5;
+                    float h = hash(grid);
+                    if (h > 0.90) {
+                        float tw = 0.5 + 0.5 * sin(time * (3.0 + h * 4.0) + h * 62.8);
+                        float d = length(local);
+                        sparkle = smoothstep(0.28, 0.0, d) * tw * inside;
+                    }
+                    tint = mix(mix(colorA, colorB, 0.5 + 0.5 * sin(uv.y * 5.0 + time)), vec3(0.95, 0.97, 1.0), sparkle * 0.9);
+                }
+
+                float alpha;
+                vec3 outCol = tint + sheen * 0.32 * inside;
+                if (mode == 3) { // Neon Rim
+                    float edge = inside > 0.5 ? smoothstep(0.05, 0.6, 1.0 - around) : (around * 1.1 + wide * 0.75);
+                    alpha = inside > 0.5 ? (0.08 + edge * 0.92 * (0.6 + glow * 0.6)) : edge * (0.65 + glow * 0.7);
+                    outCol = mix(tint, vec3(1.0), edge * 0.42 * inside);
+                } else {
+                    float body = inside > 0.5 ? (0.24 + 0.58 * rim * (0.5 + glow * 0.6) + 0.24 * sheen + sparkle * 0.65) : (rim * (0.75 + glow * 0.8));
+                    alpha = body;
+                }
+                color = vec4(outCol, clamp(alpha * opacity * pulse, 0.0, 0.90));
             }
             """;
 
@@ -86,10 +115,10 @@ public final class HandShader {
         try (GlState ignored = new GlState()) {
             if (program == 0) init();
             var m = Modules.HAND_SHADERS;
-            int mode = m.get("mode").index();
+            int mode = m.getInt("mode", 0);
             int a = Config.from(), b = Config.to();
-            if (mode == 3) a = b = Geo.rgb(m.get("r").value, m.get("g").value, m.get("b").value);
-            double time = (System.currentTimeMillis() % 1_000_000) / 1000.0 * m.get("speed").value;
+            if (mode == 5) a = b = Geo.rgb(m.getFloat("r", 255), m.getFloat("g", 90), m.getFloat("b", 180));
+            double time = (System.currentTimeMillis() % 1_000_000) / 1000.0 * m.getFloat("speed", 1.5f);
 
             glBindFramebuffer(GL_FRAMEBUFFER, fbo);
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, target.glId(), 0);
@@ -112,7 +141,8 @@ public final class HandShader {
             glUniform1i(glGetUniformLocation(program, "mode"), mode);
             glUniform2f(glGetUniformLocation(program, "texel"), 1f / main.width, 1f / main.height);
             glUniform1f(glGetUniformLocation(program, "time"), (float) time);
-            glUniform1f(glGetUniformLocation(program, "intensity"), m.get("alpha").value / 100f);
+            glUniform1f(glGetUniformLocation(program, "opacity"), m.getFloat("alpha", 60f) / 100f);
+            glUniform1f(glGetUniformLocation(program, "glow"), m.getFloat("glow", 70f) / 100f);
             glDrawArrays(GL_TRIANGLES, 0, 3);
         } catch (RuntimeException e) {
             failed = true;

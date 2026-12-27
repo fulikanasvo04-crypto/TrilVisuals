@@ -11,8 +11,10 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -38,6 +40,10 @@ final class WorldFx {
 
         if (Modules.JUMP_CIRCLE.enabled) jumpCircles(c, time);
         if (Modules.TRAIL.enabled) trail(c, mc, pt, time);
+        if (Modules.BLOCK_OVERLAY.enabled) blockOverlay(c, mc, time);
+        if (Modules.FIRE_FLY.enabled) fireFlies(c, mc, pt, dt, time);
+        else fireflies.clear();
+        if (Modules.KILL_EFFECT.enabled) killEffects(c, time);
         if (Modules.LUME.enabled) particles(c, mc, pt, dt);
         else sparks.clear();
         if (Modules.HITBOX.enabled) hitboxes(c, mc, pt);
@@ -60,15 +66,17 @@ final class WorldFx {
         var m = Modules.TRAIL;
         int mode = m.get("mode").index(), size = Game.trail.size();
         float width = m.get("width").value;
-        // start a little away from the feet, so nothing is drawn right in front of the camera
-        double skip = mc.options.getCameraType().isFirstPerson() ? 1.2 : 0.45;
+        boolean firstPerson = mc.options.getCameraType().isFirstPerson();
+        // In first person skip the closest 4 points and anything within 0.75 blocks; F5 shows the full trail from the feet
+        int endIndex = firstPerson ? Math.max(0, size - 4) : size - 1;
+        double skip = firstPerson ? 0.75 : 0.0;
         Vec3 feet = mc.player.getPosition(pt);
         Vec3[] p = Game.trail.toArray(new Vec3[0]);
-        for (int i = 0; i + 1 < size; i++) {
+        for (int i = 0; i < endIndex && i + 1 < size; i++) {
             Vec3 a = p[i], b = p[i + 1];
             double moved = a.distanceTo(b);
             if (moved < 0.02 || moved > 6) continue; // standing still or teleported
-            if (Math.hypot(b.x - feet.x, b.z - feet.z) < skip) continue;
+            if (firstPerson && Math.hypot(b.x - feet.x, b.z - feet.z) < skip) continue;
             float f = (float) (i + 1) / size;
             long id = Game.trailCount - size + i;
             if (mode == 2) {
@@ -697,6 +705,381 @@ final class WorldFx {
     private static void circle(Canvas c, Vec3 ctr, double r, float w, int col) {
         Vec3 last = ctr.add(r, 0, 0);
         for (int i = 1; i <= 48; i++) { double a = i * Math.PI / 24; Vec3 nxt = ctr.add(Math.cos(a) * r, 0, Math.sin(a) * r); segment(c, last, nxt, w, col); last = nxt; }
+    }
+
+    // ==================== BLOCK OVERLAY ====================
+    private static void blockOverlay(Canvas c, Minecraft mc, double time) {
+        if (!(mc.hitResult instanceof BlockHitResult bhr) || bhr.getType() != HitResult.Type.BLOCK) return;
+        var m = Modules.BLOCK_OVERLAY;
+        BlockPos pos = bhr.getBlockPos();
+        if (mc.level.isEmptyBlock(pos)) return;
+        int mode = m.getInt("mode", 2);
+        float fill = m.getFloat("fill", 24f) / 100f;
+        float lineW = m.getFloat("width", 2.0f);
+        double speed = m.getFloat("speed", 1.5f);
+        boolean isCustom = m.getInt("color", 0) == 1;
+        int baseA = isCustom ? custom(m) : Config.from();
+        int baseB = isCustom ? custom(m) : Config.to();
+
+        double pad = 0.004;
+        AABB box = new AABB(pos.getX() - pad, pos.getY() - pad, pos.getZ() - pad,
+                pos.getX() + 1 + pad, pos.getY() + 1 + pad, pos.getZ() + 1 + pad);
+        Vec3[] v = new Vec3[8];
+        for (int i = 0; i < 8; i++)
+            v[i] = new Vec3((i & 1) == 0 ? box.minX : box.maxX, (i & 2) == 0 ? box.minY : box.maxY, (i & 4) == 0 ? box.minZ : box.maxZ);
+
+        float pulseWave = mode == 4 ? (float) (0.55 + 0.45 * Math.sin(time * speed * 3.5)) : 1.0f;
+        int colBot = baseA, colTop = baseB;
+        if (mode == 3) { // Shader: Chroma
+            float h = (float) ((time * speed * 0.18) % 1.0);
+            colBot = 0xFF000000 | java.awt.Color.HSBtoRGB(h, 0.85f, 1f);
+            colTop = 0xFF000000 | java.awt.Color.HSBtoRGB((h + 0.25f) % 1f, 0.85f, 1f);
+        } else if (mode == 4) { // Shader: Pulse
+            float shift = (float) (0.5 + 0.5 * Math.sin(time * speed * 2.2));
+            colBot = lerp(baseA, baseB, shift);
+            colTop = lerp(baseB, 0xFFFFFFFF, 0.25f * pulseWave);
+        }
+
+        // Fill faces (skip for Outline-only mode 0)
+        if (mode != 0 && fill > 0.01f) {
+            boolean[] front = {eye.x < box.minX, eye.x > box.maxX, eye.y < box.minY, eye.y > box.maxY, eye.z < box.minZ, eye.z > box.maxZ};
+            int[][] faces = {{0, 2, 6, 4}, {1, 3, 7, 5}, {0, 1, 5, 4}, {2, 3, 7, 6}, {0, 1, 3, 2}, {4, 5, 7, 6}};
+            for (int f = 0; f < 6; f++) {
+                if (!front[f]) continue;
+                float[] pts = new float[8];
+                boolean ok = true;
+                for (int i = 0; i < 4 && ok; i++) {
+                    float[] s = project(v[faces[f][i]]);
+                    if (s == null) ok = false;
+                    else { pts[i * 2] = s[0]; pts[i * 2 + 1] = s[1]; }
+                }
+                if (!ok) continue;
+                float fa = fill * (mode == 4 ? (0.65f + 0.55f * pulseWave) : 1.0f);
+                if (mode == 2 || mode == 3 || mode == 4) {
+                    int fc1 = fade(colBot, fa), fc2 = fade(colTop, fa);
+                    if (f == 2) fc2 = fc1; // bottom face
+                    if (f == 3) fc1 = fc2; // top face
+                    c.poly(fc1, fc2, pts);
+                } else {
+                    int fc = fade(baseA, fa);
+                    c.poly(fc, fc, pts);
+                }
+            }
+        }
+
+        // Edges
+        for (int i = 0; i < 8; i++) {
+            for (int bit = 1; bit <= 4; bit <<= 1) {
+                if ((i & bit) != 0) continue;
+                int j = i | bit;
+                int edgeCol = (mode == 2 || mode == 3 || mode == 4)
+                        ? lerp(colBot, colTop, ((i & 2) != 0 && (j & 2) != 0) ? 1f : ((i & 2) != 0 || (j & 2) != 0) ? 0.5f : 0f)
+                        : baseA;
+                if (mode == 4) segment(c, v[i], v[j], lineW * 2.4f, fade(edgeCol, 0.25f * pulseWave));
+                else if (mode == 2 || mode == 3) segment(c, v[i], v[j], lineW * 2.0f, fade(edgeCol, 0.22f));
+                segment(c, v[i], v[j], lineW, fade(edgeCol, mode == 4 ? (0.7f + 0.3f * pulseWave) : 0.96f));
+            }
+        }
+    }
+
+    // ==================== KILL EFFECT (incl. 3D DRONE) ====================
+    private static void killEffects(Canvas c, double time) {
+        if (Game.killEvents.isEmpty()) return;
+        var m = Modules.KILL_EFFECT;
+        float sc = m.getFloat("scale", 100f) / 100f;
+        long now = System.currentTimeMillis();
+        for (Game.KillEvent ev : Game.killEvents) {
+            float age = (now - ev.born()) / 1000f;
+            if (age < 0 || age > 3.5f) continue;
+            int col1, col2;
+            switch (m.getInt("color", 0)) {
+                case 1 -> {
+                    float h = (float) ((time * 0.35 + ev.born() * 0.001) % 1.0);
+                    col1 = 0xFF000000 | java.awt.Color.HSBtoRGB(h, 0.85f, 1f);
+                    col2 = 0xFF000000 | java.awt.Color.HSBtoRGB((h + 0.22f) % 1f, 0.85f, 1f);
+                }
+                case 2 -> { col1 = custom(m); col2 = lerp(col1, 0xFFFFFFFF, 0.35f); }
+                default -> { col1 = Config.from(); col2 = Config.to(); }
+            }
+            switch (ev.mode()) {
+                case 1 -> killLightning(c, ev.pos(), age, sc, col1, col2);
+                case 2 -> killAscension(c, ev.pos(), age, sc, col1, col2);
+                case 3 -> killFirework(c, ev.pos(), age, sc, col1, col2, ev.born());
+                default -> killDrone(c, ev.pos(), age, sc, col1, col2, ev.born());
+            }
+        }
+    }
+
+    private static void killDrone(Canvas c, Vec3 target, float age, float sc, int col1, int col2, long seed) {
+        double angle = (seed % 360) * Math.PI / 180.0;
+        Vec3 start = target.add(Math.cos(angle) * 6.5 * sc, 9.5 * sc, Math.sin(angle) * 6.5 * sc);
+        Vec3 ctrl = target.add(Math.cos(angle) * 2.2 * sc, 7.2 * sc, Math.sin(angle) * 2.2 * sc);
+        float diveDur = 1.15f;
+
+        if (age < diveDur) {
+            float t = Math.clamp(age / diveDur, 0f, 1f);
+            float e = t * t * (0.4f + 0.6f * t); // accelerating dive curve
+            // Luminous bezier trail behind the diving drone
+            for (int i = 1; i <= 14; i++) {
+                float tp = Math.max(0f, e - i * 0.032f);
+                float tq = Math.max(0f, e - (i - 1) * 0.032f);
+                float k = 1f - i / 15f;
+                Vec3 p0 = quadBezier(start, ctrl, target.add(0, 0.25, 0), tp);
+                Vec3 p1 = quadBezier(start, ctrl, target.add(0, 0.25, 0), tq);
+                neon(c, 0.045 * sc * k, lerp(col2, 0xFFFF5A1F, k), 0.85f * k, p0, p1);
+            }
+
+            Vec3 pos = quadBezier(start, ctrl, target.add(0, 0.25, 0), e);
+            Vec3 ahead = quadBezier(start, ctrl, target.add(0, 0.25, 0), Math.min(1f, e + 0.04f));
+            Vec3 dir = ahead.subtract(pos).normalize();
+            Vec3 side = new Vec3(-dir.z, 0, dir.x);
+            if (side.lengthSqr() < 1e-4) side = new Vec3(1, 0, 0);
+            else side = side.normalize();
+            Vec3 upVec = side.cross(dir).normalize();
+
+            double rBody = 0.24 * sc;
+            double armLen = 0.62 * sc;
+            // Draw drone 4 arms and spinning propellers
+            for (int i = 0; i < 4; i++) {
+                double a = Math.PI / 4 + i * Math.PI / 2;
+                Vec3 tip = pos.add(dir.scale(Math.cos(a) * armLen)).add(side.scale(Math.sin(a) * armLen));
+                neon(c, 0.055 * sc, 0xFF282C38, 0.96f, pos, tip);
+                segment(c, pos, tip, Math.max(1.8f, 2.5f * sc), fade(col1, 0.85f));
+                // Spinning rotor blades
+                double rot = age * 28.0 + i * 1.1;
+                double pr = 0.26 * sc;
+                Vec3 bladeA = tip.add(dir.scale(Math.cos(rot) * pr)).add(side.scale(Math.sin(rot) * pr));
+                Vec3 bladeB = tip.subtract(dir.scale(Math.cos(rot) * pr)).subtract(side.scale(Math.sin(rot) * pr));
+                segment(c, bladeA, bladeB, Math.max(1.4f, 2.0f * sc), fade(0xFFE2E8F0, 0.85f));
+                Vec3 bladeC = tip.add(dir.scale(-Math.sin(rot) * pr)).add(side.scale(Math.cos(rot) * pr));
+                Vec3 bladeD = tip.subtract(dir.scale(-Math.sin(rot) * pr)).subtract(side.scale(Math.cos(rot) * pr));
+                segment(c, bladeC, bladeD, Math.max(1.0f, 1.4f * sc), fade(col2, 0.55f));
+                orb(c, tip.add(upVec.scale(0.05 * sc)), 0.04 * sc, col2, 0.9f);
+            }
+            // Drone chassis core
+            orb(c, pos, rBody * 0.65, 0xFF1E222B, 0.95f);
+            neon(c, 0.06 * sc, col1, 0.95f, pos.subtract(dir.scale(rBody * 0.9)), pos.add(dir.scale(rBody * 0.9)));
+            // Blinking red tactical LED indicator
+            boolean ledOn = ((int) (age * 16)) % 2 == 0;
+            Vec3 nose = pos.add(dir.scale(rBody * 0.95)).add(upVec.scale(0.06 * sc));
+            orb(c, nose, 0.075 * sc, ledOn ? 0xFFFF1E2E : 0xFF5A0B12, ledOn ? 1.0f : 0.45f);
+            // Ground target lock ring
+            double lockR = (1.6 - 0.9 * t) * sc;
+            circle(c, target.add(0, 0.04, 0), lockR, 2.0f, fade(0xFFFF2E3A, 0.35f + 0.5f * t));
+        } else {
+            // Impact explosion: fiery-neon flash + ground shockwave ring + flying sparks & stars
+            float exp = Math.clamp((age - diveDur) / 1.4f, 0f, 1f);
+            float inv = 1f - exp;
+            Vec3 boom = target.add(0, 0.35, 0);
+            float[] center = project(boom);
+            if (center != null && exp < 0.6f) {
+                float fk = 1f - exp / 0.6f;
+                float fr = Math.clamp(focal * (2.6f * sc * (0.4f + exp)) / center[2], 14f, 220f);
+                c.glow(center[0], center[1], fr * 1.4f, fade(0xFFFF4500, 0.72f * fk * fk));
+                c.glow(center[0], center[1], fr * 0.9f, fade(col1, 0.8f * fk));
+                c.glow(center[0], center[1], fr * 0.45f, fade(0xFFFFFFFF, 0.95f * fk));
+            }
+            // Ground shockwave rings
+            double ringR = (0.3 + ease(exp) * 3.8) * sc;
+            circle(c, target.add(0, 0.05, 0), ringR, 4.5f * inv + 1.0f, fade(0xFFFF6A1A, 0.85f * inv));
+            circle(c, target.add(0, 0.08, 0), ringR * 0.72, 3.0f * inv + 0.8f, fade(col2, 0.9f * inv));
+            // Scattering sparks and stars with gravity
+            java.util.Random rnd = new java.util.Random(seed * 31L + 7);
+            for (int i = 0; i < 28; i++) {
+                double a = rnd.nextDouble() * Math.PI * 2;
+                double spd = (1.6 + rnd.nextDouble() * 4.2) * sc;
+                double vy = (2.2 + rnd.nextDouble() * 4.8) * sc;
+                double px = target.x + Math.cos(a) * spd * exp * 1.2;
+                double py = Math.max(target.y + 0.06, target.y + 0.3 + vy * exp - 5.2 * exp * exp);
+                double pz = target.z + Math.sin(a) * spd * exp * 1.2;
+                float[] s = project(new Vec3(px, py, pz));
+                if (s != null) {
+                    int sparkCol = i % 3 == 0 ? 0xFFFF8C24 : (i % 2 == 0 ? col1 : col2);
+                    float sz = Math.clamp(focal * 0.09f * sc / s[2], 2f, 18f) * inv;
+                    drawParticle(c, i % 3 == 0 ? 0 : 2, s[0], s[1], sz, age * 5 + i, fade(sparkCol, inv), 0.75f);
+                }
+            }
+        }
+    }
+
+    private static Vec3 quadBezier(Vec3 p0, Vec3 p1, Vec3 p2, float t) {
+        double u = 1.0 - t;
+        return p0.scale(u * u).add(p1.scale(2 * u * t)).add(p2.scale(t * t));
+    }
+
+    private static void killLightning(Canvas c, Vec3 target, float age, float sc, int col1, int col2) {
+        if (age > 0.9f) return;
+        float inv = 1f - age / 0.9f;
+        java.util.Random rnd = new java.util.Random((long) (age * 18) * 1337L + 17);
+        int segs = 12;
+        Vec3 last = target.add(0, 14.0 * sc, 0);
+        for (int i = 1; i <= segs; i++) {
+            float t = (float) i / segs;
+            double j = (i == segs) ? 0 : 0.55 * sc;
+            Vec3 next = target.add((rnd.nextDouble() - 0.5) * j * 2, (14.0 * (1f - t)) * sc, (rnd.nextDouble() - 0.5) * j * 2);
+            neon(c, 0.09 * sc * inv, lerp(col1, col2, t), inv, last, next);
+            segment(c, last, next, Math.max(1.2f, 3.0f * inv), fade(0xFFFFFFFF, inv));
+            last = next;
+        }
+        circle(c, target.add(0, 0.05, 0), (0.25 + (1 - inv) * 2.8) * sc, 3.5f * inv + 0.8f, fade(col2, inv));
+    }
+
+    private static void killAscension(Canvas c, Vec3 target, float age, float sc, int col1, int col2) {
+        if (age > 2.2f) return;
+        float t = age / 2.2f, inv = 1f - t;
+        double y = target.y + 0.4 + Math.pow(t, 1.3) * 8.5 * sc;
+        Vec3 soul = new Vec3(target.x + Math.sin(age * 4) * 0.25 * sc, y, target.z + Math.cos(age * 4) * 0.25 * sc);
+        for (int i = 1; i <= 18; i++) {
+            float pt = Math.max(0f, t - i * 0.018f);
+            float k = 1f - i / 19f;
+            double ty = target.y + 0.4 + Math.pow(pt, 1.3) * 8.5 * sc;
+            Vec3 tr = new Vec3(target.x + Math.sin((pt * 2.2) * 4) * 0.25 * sc, ty, target.z + Math.cos((pt * 2.2) * 4) * 0.25 * sc);
+            orb(c, tr, 0.14 * sc * k, lerp(col1, col2, k), k * inv);
+        }
+        orb(c, soul, 0.24 * sc, 0xFFFFFFFF, inv);
+    }
+
+    private static void killFirework(Canvas c, Vec3 target, float age, float sc, int col1, int col2, long seed) {
+        float launch = 0.55f;
+        Vec3 burst = target.add(0, 4.2 * sc, 0);
+        if (age < launch) {
+            float t = age / launch;
+            Vec3 rocket = target.lerp(burst, ease(t));
+            orb(c, rocket, 0.12 * sc, 0xFFFFFFFF, 1f);
+            for (int i = 1; i <= 6; i++) {
+                Vec3 tr = target.lerp(burst, ease(Math.max(0f, t - i * 0.06f)));
+                orb(c, tr, 0.07 * sc * (1 - i / 7f), col1, 0.7f * (1 - i / 7f));
+            }
+        } else {
+            float exp = Math.clamp((age - launch) / 1.8f, 0f, 1f);
+            float inv = 1f - exp;
+            java.util.Random rnd = new java.util.Random(seed * 97L + 3);
+            for (int i = 0; i < 36; i++) {
+                double th = rnd.nextDouble() * Math.PI * 2;
+                double ph = Math.acos(2 * rnd.nextDouble() - 1);
+                double spd = (2.0 + rnd.nextDouble() * 3.0) * sc;
+                double vx = Math.sin(ph) * Math.cos(th) * spd;
+                double vy = Math.cos(ph) * spd;
+                double vz = Math.sin(ph) * Math.sin(th) * spd;
+                Vec3 p = burst.add(vx * exp, vy * exp - 2.6 * exp * exp, vz * exp);
+                float[] s = project(p);
+                if (s != null) {
+                    int col = i % 2 == 0 ? col1 : col2;
+                    float sz = Math.clamp(focal * 0.08f * sc / s[2], 2f, 16f) * inv;
+                    drawParticle(c, 0, s[0], s[1], sz, age * 3 + i, fade(col, inv), 0.8f);
+                }
+            }
+        }
+    }
+
+    // ==================== FIREFLY ====================
+    private static final class Firefly {
+        Vec3 pos;
+        final Vec3 origin;
+        final java.util.ArrayDeque<Vec3> trail = new java.util.ArrayDeque<>();
+        final double phase, freqX, freqY, freqZ, ampX, ampY, ampZ;
+        float age;
+        final float life;
+        final int seed;
+
+        Firefly(Vec3 origin, float life, int seed) {
+            this.origin = origin;
+            this.pos = origin;
+            this.life = life;
+            this.seed = seed;
+            this.phase = random.nextDouble() * Math.PI * 2;
+            this.freqX = 0.55 + random.nextDouble() * 0.7;
+            this.freqY = 0.75 + random.nextDouble() * 0.9;
+            this.freqZ = 0.55 + random.nextDouble() * 0.7;
+            this.ampX = 0.45 + random.nextDouble() * 0.65;
+            this.ampY = 0.35 + random.nextDouble() * 0.55;
+            this.ampZ = 0.45 + random.nextDouble() * 0.65;
+        }
+    }
+
+    private static final java.util.ArrayList<Firefly> fireflies = new java.util.ArrayList<>();
+    private static net.minecraft.world.level.Level fireflyLevel;
+
+    private static void fireFlies(Canvas c, Minecraft mc, float pt, float dt, double time) {
+        var m = Modules.FIRE_FLY;
+        int want = m.getInt("count", 40);
+        double radius = m.getFloat("radius", 8f);
+        float sizeScale = m.getFloat("size", 100f) / 100f;
+        double speed = m.getFloat("speed", 1.0f);
+        int colMode = m.getInt("color", 0);
+        boolean firstPerson = mc.options.getCameraType().isFirstPerson();
+
+        if (fireflyLevel != mc.level) {
+            fireflies.clear();
+            fireflyLevel = mc.level;
+        }
+        Vec3 playerPos = mc.player.getPosition(pt);
+
+        while (fireflies.size() < want) {
+            double ang = random.nextDouble() * Math.PI * 2;
+            double dist = 3.0 + random.nextDouble() * Math.max(0.5, radius - 3.0);
+            double dy = -0.6 + random.nextDouble() * 4.4;
+            Vec3 spawn = playerPos.add(Math.cos(ang) * dist, dy, Math.sin(ang) * dist);
+            fireflies.add(new Firefly(spawn, 4.5f + random.nextFloat() * 4.5f, random.nextInt(1000)));
+        }
+
+        for (var it = fireflies.iterator(); it.hasNext(); ) {
+            Firefly f = it.next();
+            f.age += dt;
+            if (f.age >= f.life || f.pos.distanceTo(playerPos) > radius + 5.0) {
+                it.remove();
+                continue;
+            }
+            double tt = time * speed + f.phase;
+            Vec3 next = f.origin.add(
+                    Math.sin(tt * f.freqX) * f.ampX,
+                    f.age * 0.14 * speed + Math.sin(tt * f.freqY) * f.ampY,
+                    Math.cos(tt * f.freqZ) * f.ampZ
+            );
+            f.pos = next;
+            if (f.trail.isEmpty() || f.trail.peekLast().distanceTo(next) > 0.06) {
+                f.trail.addLast(next);
+                while (f.trail.size() > 4) f.trail.pollFirst();
+            }
+
+            // Never clutter the crosshair right in front of the first-person camera
+            if (firstPerson && f.pos.distanceTo(eye) < 1.5) continue;
+            if (!visible(mc, f.pos)) continue;
+
+            float[] s = project(f.pos);
+            if (s == null) continue;
+
+            float lifeFade = Math.min(1f, Math.min(f.age / 0.8f, (f.life - f.age) / 1.0f));
+            float twinkle = (float) (0.55 + 0.45 * Math.sin(time * (2.6 + (f.seed % 3) * 0.8) + f.phase));
+            float a = Math.clamp(lifeFade * twinkle, 0f, 1f);
+
+            int col = switch (colMode) {
+                case 1 -> lerp(0xFFFFB830, 0xFFFFF090, (float) (0.5 + 0.5 * Math.sin(f.phase + time)));
+                case 2 -> 0xFF000000 | java.awt.Color.HSBtoRGB((float) ((time * 0.15 + f.seed * 0.01) % 1.0), 0.78f, 1f);
+                case 3 -> custom(m);
+                default -> (f.seed % 2 == 0) ? Config.from() : Config.to();
+            };
+
+            // Short glowing motion trail (3-4 points)
+            Vec3 prev = null;
+            int idx = 0, total = f.trail.size();
+            for (Vec3 tp : f.trail) {
+                idx++;
+                float k = (float) idx / Math.max(1, total);
+                if (prev != null) {
+                    float w = Math.clamp(focal * 0.015f * sizeScale / s[2], 0.8f, 2.8f) * k;
+                    segment(c, prev, tp, w, fade(col, a * 0.36f * k));
+                }
+                prev = tp;
+            }
+
+            // Multi-layered NanoVG glow halo + bright white core
+            float r = Math.clamp(focal * 0.065f * sizeScale / s[2], 2.2f, 18f);
+            c.glow(s[0], s[1], r * 2.8f, fade(col, a * 0.28f));
+            c.glow(s[0], s[1], r * 1.4f, fade(col, a * 0.65f));
+            c.rect(s[0] - r * 0.38f, s[1] - r * 0.38f, r * 0.76f, r * 0.76f, r * 0.38f, fade(col, a * 0.95f));
+            c.rect(s[0] - r * 0.20f, s[1] - r * 0.20f, r * 0.40f, r * 0.40f, r * 0.20f, fade(0xFFFFFFFF, a));
+        }
     }
 }
 

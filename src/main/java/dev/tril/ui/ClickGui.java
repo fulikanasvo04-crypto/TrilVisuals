@@ -9,13 +9,15 @@ import dev.tril.render.Spring;
 import net.minecraft.client.Minecraft;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.function.Consumer;
 
-/** Split inspector: category rail, module list, settings of the selected module. */
+/** Split inspector: category rail, module list, settings of the selected module + Config Manager. */
 final class ClickGui {
-    private static final float W = 655, H = 400, RAIL = 135, LIST = 270, SIDE = W - RAIL - LIST;
+    private static final float W = 685, H = 416, RAIL = 136, LIST = 266, SIDE = W - RAIL - LIST;
     private static final int STYLE = 3;
     private static final String[] TABS = {"Visuals", "Utils", "Hud", "Style"};
     private static final String[] TABS_RU = {"Визуалы", "Утилиты", "Интерфейс", "Стиль / Темы"};
@@ -24,6 +26,8 @@ final class ClickGui {
 
     private static final Spring appear = new Spring(0), tabY = new Spring(0);
     private static final TextField search = new TextField(24, null);
+    private static final TextField presetName = new TextField(24, "[A-Za-z0-9_\\- ]");
+    private static final Map<Setting, TextField> settingFields = new HashMap<>();
     private static int tab;
     private static Module selected;
     private static Setting binding;
@@ -82,9 +86,9 @@ final class ClickGui {
         c.rect(x + RAIL + LIST, y + 12, 1, H - 24, 0, LINE);
         rail(c, x, y, a, dt);
         if (tab == STYLE) {
-            listLimit = sideLimit = 0;
+            listLimit = 0;
             presets(c, x + RAIL, y);
-            custom(c, x + RAIL + LIST, y);
+            styleRight(c, x + RAIL + LIST, y);
         } else {
             Module hovered = list(c, x + RAIL, y, dt);
             inspector(c, x + RAIL + LIST, y);
@@ -94,8 +98,8 @@ final class ClickGui {
     }
 
     private static void rail(Canvas c, float x, float y, float a, float dt) {
-        c.spaced("TRIL", x + 14, y + 22, 17, 1.5f, Config.from());
-        c.text("Visuals", x + 14 + c.textWidth("TRIL", 17, true) + 10, y + 22, 13, true, Config.accent());
+        c.crystal(x + 21, y + 22, 13, Config.from(), Config.to());
+        c.glowText("TrilVisuals", x + 32, y + 22.5f, 13, true, 0xFFFFFFFF, (0x66 << 24) | (Config.to() & 0xFFFFFF), 4);
         boolean en = Config.data.english;
         float lx = x + 14, ly = y + 40;
         c.rect(lx, ly, 62, 18, 6, CARD);
@@ -104,7 +108,7 @@ final class ClickGui {
         c.centered("EN", lx + 46.5f, ly + 9.5f, 9.5f, true, en ? Config.onAccent() : Canvas.MUTED);
         if (Input.leftClick && Input.over(lx, ly, 62, 18)) Config.data.english = Input.x > lx + 31;
 
-        float top = y + 100;
+        float top = y + 96;
         tabY.target = tab * 36;
         float at = top + tabY.update(dt, speed(16));
         c.gradient(x + 8, at, RAIL - 16, 30, 9, Config.from(), Config.to());
@@ -130,14 +134,16 @@ final class ClickGui {
         c.rect(x + 8, by, RAIL - 16, 26, 8, over ? HOVER : CARD);
         c.gradient(x + 15, by + 7, 12, 12, 6, Config.from(), Config.to());
         c.text(Config.THEME_NAMES[Config.data.theme], x + 34, by + 13.5f, 10, true, Canvas.TEXT);
-        if (over && Input.leftClick) tab = STYLE;
+        if (over && Input.leftClick) {
+            tab = STYLE;
+            sideScroll = 0;
+        }
     }
 
     private static Module list(Canvas c, float x, float y, float dt) {
         search.draw(c, x + 10, y + 10, LIST - 20, "      " + Text.t("Поиск...", "Search..."));
         if (search.text.isEmpty()) c.icon("search", x + 19, y + 17, 11, Canvas.MUTED);
         String query = search.text.toString().toLowerCase(Locale.ROOT);
-        // a query searches every category
         List<Module> shown = Modules.ALL.stream().filter(m -> query.isEmpty()
                 ? m.category.equals(TABS[tab]) : m.name.toLowerCase(Locale.ROOT).contains(query)).toList();
         if ((selected == null || !shown.contains(selected)) && !shown.isEmpty()) select(shown.getFirst());
@@ -176,6 +182,7 @@ final class ClickGui {
         if (m == selected) return;
         selected = m;
         binding = null;
+        TextField.blur();
         sideScroll = 0;
     }
 
@@ -188,7 +195,6 @@ final class ClickGui {
         c.rect(x + 10, y, LIST - 20, 32, 8, CARD);
         Module m = hovered != null ? hovered : selected;
         if (m == null) return;
-        // up to two lines, broken between words
         String first = "", second = "";
         for (String word : Text.t(m.ru, m.en).split(" ")) {
             if (second.isEmpty() && c.textWidth(first + " " + word, 9.5f, false) < LIST - 40) first = (first + " " + word).strip();
@@ -238,7 +244,7 @@ final class ClickGui {
                 return 30;
             }
             case TOGGLE -> {
-                c.text(label, x, y + 12, 10, false, Canvas.TEXT);
+                c.text(fit(c, label, w - 22, 10), x, y + 12, 10, false, Canvas.TEXT);
                 c.rect(x + w - 14, y + 5, 14, 14, 4, CARD);
                 if (s.on()) {
                     c.gradient(x + w - 14, y + 5, 14, 14, 4, Config.from(), Config.to());
@@ -249,22 +255,37 @@ final class ClickGui {
             }
             case MODE -> {
                 c.text(label, x, y + 8, 10, false, Canvas.MUTED);
+                float pad = 4f, maxRow = w - 2f;
                 float px = x, py = y + 17;
                 for (int i = 0; i < s.ruModes.length; i++) {
-                    String name = Text.t(s.ruModes[i], s.enModes[i]);
-                    float pw = c.textWidth(name, 9.5f, true) + 16;
-                    if (px + pw > x + w && px > x) {
+                    String raw = Text.t(s.ruModes[i], s.enModes[i]);
+                    float textW = c.textWidth(raw, 9.2f, true);
+                    float pw = Math.min(maxRow, textW + 14f);
+                    // Wrap cleanly before exceeding right edge (fixes Chains / Sigil clipping)
+                    if (px > x && (px - x) + pw > maxRow) {
                         px = x;
                         py += 21;
                     }
+                    String shown = fit(c, raw, pw - 10f, 9.2f);
                     boolean over = live && Input.over(px, py, pw, 18);
                     if (i == s.index()) c.gradient(px, py, pw, 18, 9, Config.from(), Config.to());
                     else c.rect(px, py, pw, 18, 9, over ? HOVER : CARD);
-                    c.centered(name, px + pw / 2, py + 9.5f, 9.5f, true, i == s.index() ? Config.onAccent() : Canvas.TEXT);
+                    c.centered(shown, px + pw / 2f, py + 9.5f, 9.2f, true, i == s.index() ? Config.onAccent() : Canvas.TEXT);
                     if (over && Input.leftClick) s.value = i;
-                    px += pw + 4;
+                    px += pw + pad;
                 }
                 return py - y + 25;
+            }
+            case TEXT -> {
+                c.text(label, x, y + 8, 10, false, Canvas.MUTED);
+                TextField field = settingFields.computeIfAbsent(s, k -> {
+                    TextField tf = new TextField(k.maxLength, null);
+                    tf.text.append(k.textValue != null ? k.textValue : k.defaultText);
+                    return tf;
+                });
+                field.draw(c, x, y + 16, w, s.defaultText);
+                s.setText(field.text.toString());
+                return 48;
             }
             default -> {
                 c.text(label, x, y + 8, 10, false, Canvas.MUTED);
@@ -276,11 +297,18 @@ final class ClickGui {
         }
     }
 
+    private static void syncTextFieldsFromSettings() {
+        for (var e : settingFields.entrySet()) {
+            e.getValue().text.setLength(0);
+            if (e.getKey().textValue != null) e.getValue().text.append(e.getKey().textValue);
+        }
+    }
+
     private static void slider(Canvas c, Object id, String label, String value, float x, float y, float w,
                                float part, boolean live, Consumer<Float> apply) {
         if (live && Input.leftClick && Input.over(x - 3, y + 14, w + 6, 14)) dragged = id;
         if (id.equals(dragged)) apply.accept(Math.clamp((Input.x - x) / w, 0, 1));
-        c.text(label, x, y + 8, 10, false, Canvas.TEXT);
+        c.text(fit(c, label, w - c.textWidth(value, 10, true) - 6, 10), x, y + 8, 10, false, Canvas.TEXT);
         c.text(value, x + w - c.textWidth(value, 10, true), y + 8, 10, true, Config.accent());
         c.rect(x, y + 19, w, 5, 2.5f, CARD);
         c.gradient(x, y + 19, Math.max(5, w * part), 5, 2.5f, Config.from(), Config.to());
@@ -293,7 +321,7 @@ final class ClickGui {
         float tw = (LIST - 24 - 12) / 3;
         for (int i = 0; i <= Config.CUSTOM; i++) {
             boolean custom = i == Config.CUSTOM;
-            float tx = custom ? x + 12 : x + 12 + i % 3 * (tw + 6), ty = y + 40 + i / 3 * 69;
+            float tx = custom ? x + 12 : x + 12 + i % 3 * (tw + 6), ty = y + 40 + i / 3 * 70;
             float width = custom ? LIST - 24 : tw, height = custom ? 46 : 63;
             boolean over = Input.over(tx, ty, width, height);
             if (i == Config.data.theme) c.rect(tx - 1.5f, ty - 1.5f, width + 3, height + 3, 9.5f, 0xFFFFFFFF);
@@ -305,9 +333,15 @@ final class ClickGui {
         }
     }
 
-    /** Style tab, right column: custom gradient and the look of this menu. */
-    private static void custom(Canvas c, float x, float y) {
-        float w = SIDE - 24, sx = x + 12, sy = y + 12;
+    /** Style tab, right column: custom gradient, UI appearance, and Config Manager. */
+    private static void styleRight(Canvas c, float x, float y) {
+        float w = SIDE - 24, sx = x + 12;
+        float top = y + 12, view = H - 24;
+        c.clip(x, top, SIDE, view);
+        float sy = top - sideScroll;
+        float startY = sy;
+        boolean live = Input.y >= top && Input.y < top + view;
+
         String[] channel = {"R", "G", "B"};
         for (int n = 0; n < 2; n++) {
             int[] shown = Config.colors(Config.data.theme);
@@ -317,9 +351,8 @@ final class ClickGui {
             for (int k = 0; k < 3; k++) {
                 int shift = 16 - 8 * k, value = shown[n] >> shift & 255, number = n;
                 String id = "rgb" + n + k;
-                if (Input.leftClick && Input.over(sx + 11, sy, w - 36, 16)) dragged = id;
+                if (live && Input.leftClick && Input.over(sx + 11, sy, w - 36, 16)) dragged = id;
                 if (id.equals(dragged)) {
-                    // editing a preset starts a custom theme from its colours
                     if (Config.data.theme != Config.CUSTOM) {
                         Config.data.color1 = shown[0] & 0xFFFFFF;
                         Config.data.color2 = shown[1] & 0xFFFFFF;
@@ -345,16 +378,78 @@ final class ClickGui {
         sy += 6;
         c.text(Text.t("Блюр фона", "Background blur"), sx, sy + 12, 10, false, Canvas.TEXT);
         toggle(c, sx + w - 26, sy + 5, Config.data.blur ? 1 : 0);
-        if (Input.leftClick && Input.over(sx, sy + 2, w, 20)) Config.data.blur = !Config.data.blur;
-        sy += 26;
+        if (live && Input.leftClick && Input.over(sx, sy + 2, w, 20)) Config.data.blur = !Config.data.blur;
+        sy += 24;
         slider(c, "blur", Text.t("Сила блюра", "Blur strength"), Integer.toString(Math.round(Config.data.blurStrength)),
-                sx, sy, w, (Config.data.blurStrength - 1) / 9, true, p -> Config.data.blurStrength = Math.round(1 + p * 9));
-        sy += 31;
+                sx, sy, w, (Config.data.blurStrength - 1) / 9, live, p -> Config.data.blurStrength = Math.round(1 + p * 9));
+        sy += 30;
         slider(c, "glass", Text.t("Плотность стекла", "Glass opacity"), Math.round(Config.data.glass) + "%",
-                sx, sy, w, (Config.data.glass - 40) / 60, true, p -> Config.data.glass = Math.round(40 + p * 60));
-        sy += 31;
+                sx, sy, w, (Config.data.glass - 40) / 60, live, p -> Config.data.glass = Math.round(40 + p * 60));
+        sy += 30;
         slider(c, "speed", Text.t("Скорость анимаций", "Animation speed"), Math.round(Config.data.uiSpeed) + "%",
-                sx, sy, w, (Config.data.uiSpeed - 50) / 150, true, p -> Config.data.uiSpeed = Math.round(50 + p * 150));
+                sx, sy, w, (Config.data.uiSpeed - 50) / 150, live, p -> Config.data.uiSpeed = Math.round(50 + p * 150));
+        sy += 34;
+
+        // Config Manager (JSON presets + Default & PvP Clean)
+        c.rect(sx, sy, w, 1, 0, LINE);
+        sy += 10;
+        c.text(Text.t("Менеджер конфигов", "Config Manager"), sx, sy + 6, 11.5f, true, Config.accent());
+        sy += 18;
+
+        float saveBtnW = 72;
+        presetName.draw(c, sx, sy, w - saveBtnW - 6, Text.t("Имя пресета...", "Preset name..."));
+        float bx = sx + w - saveBtnW;
+        boolean saveOver = live && Input.over(bx, sy, saveBtnW, 26);
+        if (saveOver) c.gradient(bx, sy, saveBtnW, 26, 7, Config.from(), Config.to());
+        else c.rect(bx, sy, saveBtnW, 26, 7, CARD);
+        c.centered(Text.t("Сохранить", "Save"), bx + saveBtnW / 2, sy + 13.5f, 9.5f, true, saveOver ? Config.onAccent() : Canvas.TEXT);
+        if (saveOver && Input.leftClick && !presetName.text.isEmpty()) {
+            String nm = presetName.text.toString().trim();
+            if (Config.savePreset(nm)) {
+                Hud.notify(Text.t("Конфиг сохранён: ", "Saved preset: ") + nm);
+                presetName.text.setLength(0);
+            } else {
+                Hud.notify(Text.t("Недопустимое имя", "Invalid preset name"));
+            }
+        }
+        sy += 34;
+
+        List<String> presets = Config.listPresets();
+        for (String name : presets) {
+            boolean builtin = Config.isBuiltinPreset(name);
+            c.rect(sx, sy, w, 26, 7, CARD);
+            c.text(fit(c, name, w - (builtin ? 58 : 80), 10), sx + 9, sy + 13.5f, 10, true, builtin ? Config.accent() : Canvas.TEXT);
+
+            float loadW = 44;
+            float lx = sx + w - loadW - (builtin ? 4 : 26);
+            boolean loadOver = live && Input.over(lx, sy + 4, loadW, 18);
+            if (loadOver) c.gradient(lx, sy + 4, loadW, 18, 6, Config.from(), Config.to());
+            else c.rect(lx, sy + 4, loadW, 18, 6, HOVER);
+            c.centered(Text.t("Загр.", "Load"), lx + loadW / 2, sy + 13.5f, 9, true, loadOver ? Config.onAccent() : Canvas.TEXT);
+            if (loadOver && Input.leftClick) {
+                if (Config.loadPreset(name)) {
+                    syncTextFieldsFromSettings();
+                    Hud.notify(Text.t("Загружен: ", "Loaded: ") + name);
+                }
+            }
+
+            if (!builtin) {
+                float dx = sx + w - 22;
+                boolean delOver = live && Input.over(dx, sy + 4, 18, 18);
+                c.rect(dx, sy + 4, 18, 18, 6, delOver ? 0x99EF4444 : 0x22FFFFFF);
+                c.icon("trash", dx + 4, sy + 8, 10, delOver ? 0xFFFFFFFF : Canvas.MUTED);
+                if (delOver && Input.leftClick) {
+                    if (Config.deletePreset(name)) Hud.notify(Text.t("Удалён: ", "Deleted: ") + name);
+                }
+            }
+            sy += 30;
+        }
+
+        float total = sy - startY;
+        c.unclip();
+        sideLimit = Math.max(0, total - view);
+        sideScroll = Math.min(sideScroll, sideLimit);
+        scrollbar(c, x + SIDE - 6, top, view, sideScroll, sideLimit);
     }
 
     private static void toggle(Canvas c, float x, float y, float on) {

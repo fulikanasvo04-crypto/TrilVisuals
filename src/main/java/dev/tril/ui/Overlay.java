@@ -1,7 +1,6 @@
 package dev.tril.ui;
 
 import dev.tril.config.Config;
-import dev.tril.game.AutoSwap;
 import dev.tril.game.ElytraSwap;
 import dev.tril.game.MiddleClickPearl;
 import dev.tril.game.ItemScroller;
@@ -30,7 +29,6 @@ public final class Overlay {
         if (failed || mc == null || mc.gui == null) return;
         presented = true;
         ItemScroller.drag(mc);
-        AutoSwap.poll(mc);
         ElytraSwap.poll(mc);
         MiddleClickPearl.poll(mc);
         long now = System.nanoTime();
@@ -38,6 +36,7 @@ public final class Overlay {
         last = now;
         var screen = mc.gui.screen();
         boolean clickGui = screen instanceof ClickScreen, menu = screen instanceof MenuScreen;
+        boolean fromMenu = clickGui && mc.player == null;
         if (!clickGui) ClickGui.close();
         boolean hud = mc.player != null && mc.level != null && (screen == null || clickGui || screen instanceof ChatScreen);
         if (!hud && !clickGui && !menu) return;
@@ -55,7 +54,7 @@ public final class Overlay {
             if (hud && (ArmorHud.needsSnapshot() || TargetItems.needsSnapshot())) canvas.snapshotNextFrame();
             // stronger blur only while the menu asks for it
             canvas.blurRounds = clickGui && Config.data.blur ? 1 + Math.round(Config.data.blurStrength / 2) : 2;
-            canvas.frame(fw[0], fh[0], scale, menu ? () -> MainMenu.background(canvas) : null, () -> {
+            canvas.frame(fw[0], fh[0], scale, (menu || fromMenu) ? () -> MainMenu.background(canvas) : null, () -> {
                 if (menu) MainMenu.draw(canvas, mc, dt);
                 if (clickGui) ClickGui.backdrop(canvas, dt); // under the HUD, so widgets stay sharp
                 if (hud) Hud.draw(canvas, mc, dt, screen != null, screen == null);

@@ -362,23 +362,57 @@ public final class Hud {
     }
 
     private static void watermark(Canvas c, Minecraft mc, float dt, boolean editable) {
+        var m = Modules.WATERMARK;
         var info = mc.getConnection() == null ? null : mc.getConnection().getPlayerInfo(mc.player.getUUID());
-        String[] parts = {"TRIL", NameProtect.apply(mc.getUser().getName()), mc.getFps() + " FPS",
-                (info == null ? 0 : info.getLatency()) + " ms", LocalTime.now().format(TIME)};
-        float w = 8;
-        for (String s : parts) w += c.textWidth(s, 11, true) + 27;
-        float k = Modules.WATERMARK.v() / 100f;
-        float[] at = place(c, "WaterMark", 8, 8, w * k, 28 * k, dt, editable);
+        List<String> icons = new ArrayList<>();
+        List<String> values = new ArrayList<>();
+        if (m.getBool("nick", true)) {
+            icons.add("user");
+            values.add(NameProtect.apply(mc.getUser().getName()));
+        }
+        if (m.getBool("fps", true)) {
+            icons.add("bolt");
+            values.add(mc.getFps() + " FPS");
+        }
+        if (m.getBool("ping", true)) {
+            icons.add("globe");
+            values.add((info == null ? 0 : info.getLatency()) + " ms");
+        }
+        if (m.getBool("time", true)) {
+            icons.add("clock");
+            values.add(LocalTime.now().format(TIME));
+        }
+        if (m.getBool("ip", false)) {
+            var server = mc.getCurrentServer();
+            icons.add("globe");
+            values.add(server != null && server.ip != null && !server.ip.isEmpty() ? server.ip : Text.t("Одиночная", "Singleplayer"));
+        }
+
+        String brand = "TrilVisuals";
+        float brandW = 14 + 14 + c.textWidth(brand, 11.5f, true) + 12;
+        float w = brandW + (values.isEmpty() ? 6 : 8);
+        for (String s : values) w += c.textWidth(s, 10.5f, true) + 27;
+
+        float k = m.v() / 100f;
+        float[] at = place(c, "WaterMark", 8, 8, w * k, 30 * k, dt, editable);
         c.push(at[0], at[1], k);
-        float[] p = {0, 0};
-        c.panel(p[0], p[1], w, 28);
-        float x = p[0] + 10;
-        for (int i = 0; i < parts.length; i++) {
-            if (i == 0) c.poly(Config.from(), Config.to(), x, p[1] + 19, x + 4.5f, p[1] + 9, x + 9, p[1] + 19);
-            else c.icon(new String[]{"user", "bolt", "globe", "clock"}[i - 1], x, p[1] + 9, 10, Config.accent());
-            c.text(parts[i], x + 13, p[1] + 14.5f, 11, true, i == 0 ? Config.accent() : Canvas.TEXT);
-            x += c.textWidth(parts[i], 11, true) + 27;
-            if (i < parts.length - 1) c.rect(x - 8, p[1] + 7, 1, 14, 0, Canvas.OUTLINE);
+
+        // Dark glass plate with 1px theme gradient border
+        c.glassPanel(0, 0, w, 30, 10, 0xD2101218, Config.from(), Config.to());
+
+        // Left gradient capsule with crystal icon & glowing TrilVisuals name
+        c.gradient(3, 3, brandW - 3, 24, 7.5f, Config.from(), Config.to());
+        c.rect(4, 4, brandW - 5, 22, 6.5f, 0xC8101218);
+        c.crystal(14.5f, 15f, 12.5f, Config.from(), Config.to());
+        c.glowText(brand, 25.5f, 15.5f, 11.5f, true, 0xFFFFFFFF, (0x88 << 24) | (Config.to() & 0xFFFFFF), 4.5f);
+
+        float x = brandW + 8;
+        for (int i = 0; i < values.size(); i++) {
+            if (i > 0) c.rect(x - 7, 8, 1, 14, 0, 0x2EFFFFFF);
+            else c.rect(x - 6, 8, 1, 14, 0, 0x40FFFFFF);
+            c.icon(icons.get(i), x, 10, 10, Config.accent());
+            c.text(values.get(i), x + 13.5f, 15.5f, 10.5f, true, Canvas.TEXT);
+            x += c.textWidth(values.get(i), 10.5f, true) + 27;
         }
         c.pop();
     }
