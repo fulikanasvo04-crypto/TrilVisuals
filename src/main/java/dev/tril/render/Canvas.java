@@ -294,6 +294,26 @@ public final class Canvas {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     }
 
+    /** Decodes a PNG into a pixel-crisp image; returns 0 if it cannot be read. Call only inside frame(). */
+    public int loadImage(byte[] png) {
+        ByteBuffer data = MemoryUtil.memAlloc(png.length).put(png).flip();
+        try {
+            return nvgCreateImageMem(vg, NVG_IMAGE_NEAREST, data);
+        } finally {
+            MemoryUtil.memFree(data);
+        }
+    }
+
+    public void image(int image, float x, float y, float size) {
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            NVGPaint p = nvgImagePattern(vg, x, y, size, size, 0, image, 1, NVGPaint.malloc(s));
+            nvgBeginPath(vg);
+            nvgRect(vg, x, y, size, size);
+            nvgFillPaint(vg, p);
+            nvgFill(vg);
+        }
+    }
+
     public void deleteImage(int image) { nvgDeleteImage(vg, image); }
 
     /** Draws the 8x8 face of a 64x64 skin. */

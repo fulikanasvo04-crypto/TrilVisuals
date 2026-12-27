@@ -9,7 +9,10 @@ import dev.tril.render.Spring;
 import com.mojang.blaze3d.opengl.GlTexture;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.packs.PackResources;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -17,6 +20,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import org.lwjgl.glfw.GLFW;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
@@ -111,17 +116,75 @@ public final class Hud {
         });
     }
 
+    private record Effect(int icon, String name, String time, boolean harmful, boolean infinite, int ticks) {}
+
+    private static final Map<Identifier, Integer> effectIcons = new HashMap<>();
+    private static List<PackResources> iconPacks = List.of();
+
+    /** NanoVG image of textures/mob_effect/<id>.png, loaded once; 0 if there is none. */
+    private static int effectIcon(Canvas c, Minecraft mc, MobEffectInstance e) {
+        Identifier key = BuiltInRegistries.MOB_EFFECT.getKey(e.getEffect().value());
+        if (key == null) return 0;
+        Integer cached = effectIcons.get(key);
+        if (cached != null) return cached;
+        int image = 0;
+        var file = mc.getResourceManager().getResource(Identifier.fromNamespaceAndPath(key.getNamespace(), "textures/mob_effect/" + key.getPath() + ".png"));
+        if (file.isPresent()) {
+            try (InputStream in = file.get().open()) {
+                image = c.loadImage(in.readAllBytes());
+            } catch (IOException ex) {
+                System.err.println("[TrilVisuals] Effect icon not loaded: " + ex);
+            }
+        }
+        effectIcons.put(key, image);
+        return image;
+    }
+
     private static void potions(Canvas c, Minecraft mc, float dt, boolean editable) {
-        List<String> rows = new ArrayList<>();
+        // a resource reload creates new pack objects: drop the icons of the old ones
+        List<PackResources> packs = mc.getResourceManager().listPacks().toList();
+        if (!packs.equals(iconPacks)) {
+            effectIcons.values().forEach(image -> { if (image != 0) c.deleteImage(image); });
+            effectIcons.clear();
+            iconPacks = packs;
+        }
+
+        List<Effect> rows = new ArrayList<>();
+        float needed = 152;
         for (MobEffectInstance e : mc.player.getActiveEffects()) {
             if (rows.size() == 6) break;
             int sec = e.getDuration() / 20;
             String time = e.isInfiniteDuration() ? "∞" : String.format("%d:%02d", sec / 60, sec % 60);
             String level = e.getAmplifier() > 0 ? " " + (e.getAmplifier() + 1) : "";
-            rows.add(e.getEffect().value().getDisplayName().getString() + level + "\t" + time);
+            String name = e.getEffect().value().getDisplayName().getString() + level;
+            rows.add(new Effect(effectIcon(c, mc, e), name, time, e.getEffect().value().getCategory() == MobEffectCategory.HARMFUL,
+                    e.isInfiniteDuration(), e.getDuration()));
+            // margins 10 + icon 13 + gap 5 + name + gap 12 + time + margin 10
+            needed = Math.max(needed, 50 + c.textWidth(name, 10, false) + c.textWidth(time, 10, true));
         }
-        widget(c, Modules.POTIONS, c.width - 160, 78, 152, 34 + Math.max(1, rows.size()) * 15, dt, editable,
-                () -> card(c, "flask", Text.t("Эффекты", "Effects"), 152, rows, Text.t("Нет эффектов", "No effects")));
+
+        float w = (float) Math.ceil(needed), h = 34 + Math.max(1, rows.size()) * 17;
+        widget(c, Modules.POTIONS, c.width - w - 8, 78, w, h, dt, editable, () -> {
+            c.panel(0, 0, w, h);
+            c.icon("flask", 10, 8, 12, Config.to());
+            c.text(Text.t("Эффекты", "Effects"), 28, 14.5f, 11.5f, true, Canvas.TEXT);
+            c.rect(10, 26, w - 20, 1, 0, Canvas.OUTLINE);
+            if (rows.isEmpty()) c.text(Text.t("Нет эффектов", "No effects"), 10, 40, 10, false, Canvas.MUTED);
+            float y = 40;
+            for (Effect e : rows) {
+                if (e.icon != 0) c.image(e.icon, 10, y - 6.5f, 13);
+                else c.rect(13, y - 3.5f, 7, 7, 3.5f, Config.to());
+                c.text(e.name, 28, y + 0.5f, 10, false, e.harmful ? 0xFFFF9C9C : Canvas.TEXT);
+                int color = e.harmful ? 0xFFFF6B6B : Config.to();
+                if (!e.infinite && e.ticks < 200) {
+                    // smooth blink: red, alpha between 35% and 100%
+                    double wave = 0.5 + 0.5 * Math.sin(System.currentTimeMillis() / 130.0);
+                    color = (int) (90 + 165 * wave) << 24 | 0xFF3B3B;
+                }
+                c.text(e.time, w - 10 - c.textWidth(e.time, 10, true), y + 0.5f, 10, true, color);
+                y += 17;
+            }
+        });
     }
 
     private static void cooldowns(Canvas c, Minecraft mc, float dt, boolean editable) {

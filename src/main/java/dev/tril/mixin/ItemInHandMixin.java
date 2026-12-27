@@ -63,50 +63,63 @@ public class ItemInHandMixin {
     @Unique private static final long[] tril$started = new long[2];
     @Unique private static final float[] tril$previous = new float[2];
 
-    /** Returns the swing value vanilla should use: 0 while our animation replaces it. */
+    /**
+     * Returns the swing value vanilla should use: 0 while our animation replaces it.
+     * Runs after the ViewModel transform, so the pivot follows its offset and size.
+     */
     private static float tril$animate(float swing, AbstractClientPlayer player, InteractionHand hand, ItemStack item, PoseStack pose) {
         Module m = Modules.SWING;
         if (!m.enabled || item.isEmpty() || (m.get("sword").on() && !item.is(ItemTags.SWORDS))) return swing;
+        // eating, blocking with a shield and drawing a bow keep their vanilla poses
+        if (player.isUsingItem() && player.getUsedItemHand() == hand) return swing;
 
         // own timer, so Speed can make the animation both faster and slower than vanilla
         int i = hand.ordinal();
         long now = System.currentTimeMillis();
-        if (swing > 0 && (tril$previous[i] == 0 || swing < tril$previous[i])) tril$started[i] = now;
+        float duration = 300f / m.get("speed").value;
+        boolean newSwing = swing > 0 && (tril$previous[i] == 0 || swing < tril$previous[i]);
+        // restarting a barely begun animation would make the item jump
+        if (newSwing && now - tril$started[i] > duration * 0.7f) tril$started[i] = now;
         tril$previous[i] = swing;
-        float t = (now - tril$started[i]) * m.get("speed").value / 300f;
+        float t = Math.min(1, (now - tril$started[i]) / duration);
+
         int mode = m.get("mode").index();
-        boolean running = t < 1;
         boolean blocking = mode == 1 && hand == InteractionHand.MAIN_HAND;
-        if (!running && !blocking) return 0;
+        if (t >= 1 && !blocking) return 0;
 
         HumanoidArm arm = hand == InteractionHand.MAIN_HAND ? player.getMainArm() : player.getMainArm().getOpposite();
         float side = arm == HumanoidArm.RIGHT ? 1 : -1;
         float power = m.get("power").value / 100f;
-        float wave = running ? (float) Math.sin(Math.sqrt(t) * Math.PI) * power : 0;
+        float anim = (float) Math.sin(Math.sqrt(t) * Math.PI) * power;
 
-        // rotate around the place where the item is held
-        pose.translate(side * 0.56f, -0.52f, -0.72f);
+        // the handle of a held tool in view space
+        float px = side * 0.62f, py = -0.66f, pz = -0.76f;
+        pose.translate(px, py, pz);
         switch (mode) {
             case 1 -> {
-                pose.mulPose(Axis.YP.rotationDegrees(side * 25));
-                pose.mulPose(Axis.XP.rotationDegrees(-20 - 55 * wave));
-                pose.mulPose(Axis.ZP.rotationDegrees(side * 20));
+                pose.translate(-side * 0.14f, 0.14f, -0.1f * anim);
+                pose.mulPose(Axis.XP.rotationDegrees(-35 * anim));
+                pose.mulPose(Axis.ZP.rotationDegrees(side * 55));  // lay the blade across the screen
+                pose.mulPose(Axis.YP.rotationDegrees(side * -80)); // turn its flat side to the camera first
             }
             case 2 -> {
-                pose.translate(-side * 0.2f * wave, 0, 0);
-                pose.mulPose(Axis.YP.rotationDegrees(side * 70 * wave));
-                pose.mulPose(Axis.ZP.rotationDegrees(side * 40 * wave));
+                pose.translate(-side * 0.25f * anim, 0.08f * anim, -0.1f * anim);
+                pose.mulPose(Axis.YP.rotationDegrees(side * 80 * anim));  // sweep from the side to the centre
+                pose.mulPose(Axis.XP.rotationDegrees(-75 * anim));        // with the blade pointing forward
             }
             case 3 -> {
-                if (running) pose.mulPose(Axis.XP.rotationDegrees(-360 * t));
+                float eased = t * t * (3 - 2 * t);
+                float lift = (float) Math.sin(t * Math.PI) * power;
+                pose.translate(0, 0.1f * lift, -0.3f * lift); // away from the camera, so the blade is not clipped
+                if (t < 1) pose.mulPose(Axis.XP.rotationDegrees(-360 * eased));
             }
             default -> {
-                pose.translate(0, -0.08f * wave, -0.1f * wave);
-                pose.mulPose(Axis.XP.rotationDegrees(-60 * wave));
-                pose.mulPose(Axis.ZP.rotationDegrees(side * 15 * wave));
+                pose.translate(0, -0.04f * anim, -0.08f * anim);
+                pose.mulPose(Axis.XP.rotationDegrees(-55 * anim));
+                pose.mulPose(Axis.ZP.rotationDegrees(side * 14 * anim));
             }
         }
-        pose.translate(-side * 0.56f, 0.52f, 0.72f);
+        pose.translate(-px, -py, -pz);
         return 0;
     }
 

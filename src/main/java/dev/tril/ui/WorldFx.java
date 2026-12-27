@@ -37,44 +37,9 @@ final class WorldFx {
         double time = (System.currentTimeMillis() % 1_000_000) / 1000.0;
 
         if (Modules.JUMP_CIRCLE.enabled) jumpCircles(c, time);
-        if (Modules.TRAIL.enabled) {
-            Vec3 last = null; int i = 0, sz = Game.trail.size();
-            for (Vec3 pt3 : Game.trail) {
-                if (last != null) segment(c, last, pt3, 4f * i / sz + 1, fade(Config.from(), (float) i / sz));
-                last = pt3; i++;
-            }
-        }
-        if (Modules.LUME.enabled && mc.player != null && mc.level != null) {
-            var pm = Modules.LUME;
-            int mode = pm.get("mode") != null ? pm.get("mode").index() : 0;
-            int shape = pm.get("shape") != null ? pm.get("shape").index() : 0;
-            int cnt = (int) pm.v();
-            if ((mode == 1 && mc.player.getDeltaMovement().horizontalDistance() > 0.005) || mode == 2) {
-                Vec3 base = mc.player.getPosition(pt);
-                for (int i = 0; i < cnt; i++) {
-                    double a = i * 2.399 + time * 0.45, r = 1.0 + (i % 5) * 0.42;
-                    Vec3 pos = base.add(Math.cos(a) * r, 0.35 + (i % 4) * 0.48 + Math.sin(time * 2.2 + i) * 0.25, Math.sin(a) * r);
-                    if (visible(mc, pos)) {
-                        float[] s = project(pos);
-                        if (s != null) drawParticle(c, shape, s[0], s[1], Math.clamp(focal * 0.11f / s[2], 3.5f, 18f), time * 1.8 + i, fade(i % 2 == 0 ? Config.from() : Config.to(), 0.92f));
-                    }
-                }
-            }
-            LivingEntity ht = Game.target(mc);
-            float ha = (System.currentTimeMillis() - Game.lastHit) / 1000f;
-            if ((mode == 0 || mode == 2) && ht != null && ha >= 0 && ha < 1.2f) {
-                Vec3 tb = ht.getPosition(pt).add(0, ht.getBbHeight() * 0.5, 0);
-                float fadeOut = 1f - ha / 1.2f;
-                for (int i = 0; i < cnt; i++) {
-                    double a = i * 2.399 + ha * 3.0, ex = 0.35 + ha * (1.25 + (i % 4) * 0.25);
-                    Vec3 pos = tb.add(Math.cos(a) * ex, Math.sin(i * 1.7 + ha * 3.5) * (0.45 + ha * 0.55), Math.sin(a) * ex);
-                    if (visible(mc, pos)) {
-                        float[] s = project(pos);
-                        if (s != null) drawParticle(c, shape, s[0], s[1], Math.clamp(focal * 0.13f / s[2], 4f, 22f), ha * 4.0 + i, fade(i % 2 == 0 ? Config.from() : Config.to(), 0.96f * fadeOut));
-                    }
-                }
-            }
-        }
+        if (Modules.TRAIL.enabled) trail(c, mc, pt, time);
+        if (Modules.LUME.enabled) particles(c, mc, pt, dt);
+        else sparks.clear();
         if (Modules.HITBOX.enabled) hitboxes(c, mc, pt);
         LivingEntity target = Game.target(mc);
         if (Modules.TARGET_ESP.enabled && target != null && mc.player.hasLineOfSight(target)) esp(c, target, pt);
@@ -82,13 +47,156 @@ final class WorldFx {
         if (Modules.CROSSHAIR.enabled && mc.options.getCameraType().isFirstPerson()) crosshair(c, mc, pt, dt);
     }
 
+    private static int trailColor(float f, double time) {
+        var m = Modules.TRAIL;
+        return switch (m.get("color").index()) {
+            case 1 -> 0xFF000000 | java.awt.Color.HSBtoRGB((float) ((time * 0.25 + f * 0.6) % 1.0), 0.75f, 1f);
+            case 2 -> custom(m);
+            default -> lerp(Config.to(), Config.from(), f); // from() at the player, to() at the tail
+        };
+    }
+
+    private static void trail(Canvas c, Minecraft mc, float pt, double time) {
+        var m = Modules.TRAIL;
+        int mode = m.get("mode").index(), size = Game.trail.size();
+        float width = m.get("width").value;
+        // start a little away from the feet, so nothing is drawn right in front of the camera
+        double skip = mc.options.getCameraType().isFirstPerson() ? 1.2 : 0.45;
+        Vec3 feet = mc.player.getPosition(pt);
+        Vec3[] p = Game.trail.toArray(new Vec3[0]);
+        for (int i = 0; i + 1 < size; i++) {
+            Vec3 a = p[i], b = p[i + 1];
+            double moved = a.distanceTo(b);
+            if (moved < 0.02 || moved > 6) continue; // standing still or teleported
+            if (Math.hypot(b.x - feet.x, b.z - feet.z) < skip) continue;
+            float f = (float) (i + 1) / size;
+            long id = Game.trailCount - size + i;
+            if (mode == 2) {
+                double seed = id * 2.399;
+                for (int k = 0; k < 2; k++) {
+                    Vec3 at = a.lerp(b, k * 0.5).add(Math.cos(seed + k * 3) * 0.18, 0.12 + 0.12 * Math.sin(seed * 1.7 + time * 2 + k), Math.sin(seed + k * 3) * 0.18);
+                    float[] s = project(at);
+                    if (s != null) drawParticle(c, (int) ((id + k) & 1), s[0], s[1], Math.clamp(focal * 0.018f * width / s[2], 1.5f, 20f) * (0.4f + 0.6f * f),
+                            time * 2 + seed, fade(trailColor(f, time), f), 0.6f);
+                }
+                continue;
+            }
+            if (mode == 3 && Math.floorMod(id, 4L) >= 2) continue;
+            // Catmull-Rom: a smooth curve through the tick positions
+            Vec3 before = p[Math.max(0, i - 1)], after = p[Math.min(size - 1, i + 2)];
+            Vec3 last = a;
+            for (int k = 1; k <= 4; k++) {
+                double t = k / 4.0, t2 = t * t, t3 = t2 * t;
+                Vec3 next = before.scale(-0.5 * t3 + t2 - 0.5 * t).add(a.scale(1.5 * t3 - 2.5 * t2 + 1))
+                        .add(b.scale(-1.5 * t3 + 2 * t2 + 0.5 * t)).add(after.scale(0.5 * t3 - 0.5 * t2));
+                float g = (float) (i + t) / size;
+                int col = trailColor(g, time);
+                if (mode == 1) {
+                    segment(c, last, next, width * 0.7f, fade(col, g));
+                } else {
+                    float w = width * (0.25f + 0.75f * g);
+                    segment(c, last, next, w * 3.5f, fade(col, 0.12f * g));
+                    segment(c, last, next, w * 2f, fade(col, 0.28f * g));
+                    segment(c, last, next, w, fade(col, g));
+                    if (mode == 0) segment(c, last, next, w * 0.35f, fade(0xFFFFFFFF, 0.7f * g));
+                }
+                last = next;
+            }
+        }
+    }
+
+    private static final class Spark {
+        Vec3 pos, velocity;
+        final Vec3 center; // null for hit bursts
+        double angle, radius;
+        float age;
+        final float life;
+        final int color;
+
+        Spark(Vec3 pos, Vec3 velocity, Vec3 center, float life, int color) {
+            this.pos = pos;
+            this.velocity = velocity;
+            this.center = center;
+            this.life = life;
+            this.color = color;
+        }
+    }
+
+    private static final java.util.ArrayList<Spark> sparks = new java.util.ArrayList<>();
+    private static final java.util.Random random = new java.util.Random();
+    private static long seenHit;
+    private static float walkDebt;
+    private static net.minecraft.world.level.Level sparkLevel;
+
+    private static void particles(Canvas c, Minecraft mc, float pt, float dt) {
+        var m = Modules.LUME;
+        int mode = m.get("mode").index(), shape = m.get("shape").index(), count = (int) m.get("count").value;
+        float scale = m.get("size").value / 100f, glow = m.get("glow").value / 100f;
+        if (sparkLevel != mc.level) {
+            sparks.clear();
+            sparkLevel = mc.level;
+        }
+
+        if (Game.lastHit != seenHit) {
+            seenHit = Game.lastHit;
+            if (mode != 1 && System.currentTimeMillis() - seenHit < 500) {
+                LivingEntity hit = Game.attacked() != null ? Game.attacked() : Game.target(mc);
+                Vec3 from = hit != null ? hit.getPosition(pt).add(0, hit.getBbHeight() * 0.6, 0)
+                        : mc.player.getEyePosition(pt).add(mc.player.getViewVector(pt).scale(2));
+                for (int i = 0; i < count; i++) {
+                    double a = random.nextDouble() * Math.PI * 2, speed = 1.5 + random.nextDouble() * 3;
+                    Vec3 velocity = new Vec3(Math.cos(a) * speed, 0.5 + random.nextDouble() * 3, Math.sin(a) * speed);
+                    sparks.add(new Spark(from, velocity, null, 0.8f + random.nextFloat() * 0.6f, i % 2 == 0 ? Config.from() : Config.to()));
+                }
+            }
+        }
+
+        if (mode != 0 && mc.player.getDeltaMovement().horizontalDistance() > 0.005) {
+            walkDebt += count * dt;
+            while (walkDebt >= 1) {
+                walkDebt--;
+                Vec3 base = mc.player.getPosition(pt);
+                Spark s = new Spark(base, Vec3.ZERO, base.add(0, random.nextDouble() * 0.8, 0), 1.2f + random.nextFloat() * 0.6f,
+                        random.nextBoolean() ? Config.from() : Config.to());
+                s.angle = random.nextDouble() * Math.PI * 2;
+                s.radius = 0.7 + random.nextDouble() * 0.9;
+                s.pos = s.center.add(Math.cos(s.angle) * s.radius, 0, Math.sin(s.angle) * s.radius);
+                sparks.add(s);
+            }
+        }
+        while (sparks.size() > 240) sparks.removeFirst();
+
+        float drag = (float) Math.exp(-2.8 * dt);
+        for (var it = sparks.iterator(); it.hasNext(); ) {
+            Spark s = it.next();
+            s.age += dt;
+            if (s.age >= s.life) {
+                it.remove();
+                continue;
+            }
+            if (s.center == null) {
+                s.velocity = new Vec3(s.velocity.x * drag, s.velocity.y * drag - 4.5 * dt, s.velocity.z * drag);
+                s.pos = s.pos.add(s.velocity.scale(dt));
+            } else {
+                s.angle += dt * 2.6;
+                s.pos = s.center.add(Math.cos(s.angle) * s.radius, s.age * 0.9, Math.sin(s.angle) * s.radius);
+            }
+            if (!visible(mc, s.pos)) continue;
+            float[] at = project(s.pos);
+            if (at == null) continue;
+            float left = 1 - s.age / s.life, appear = Math.min(1, s.age * 8);
+            float sz = Math.clamp(focal * 0.09f * scale / at[2], 2f, 26f * scale) * (0.5f + 0.5f * left);
+            drawParticle(c, shape, at[0], at[1], sz, s.age * 3 + s.angle, fade(s.color, Math.min(1, left * 1.6f) * appear), glow);
+        }
+    }
+
     private static boolean visible(Minecraft mc, Vec3 pos) {
         return mc.level.clip(new ClipContext(eye, pos, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, mc.player)).getType() == HitResult.Type.MISS;
     }
 
-    private static void drawParticle(Canvas c, int shape, float x, float y, float sz, double rot, int col) {
+    private static void drawParticle(Canvas c, int shape, float x, float y, float sz, double rot, int col, float glow) {
         float a = ((col >>> 24) & 0xFF) / 255f;
-        c.glow(x, y, sz * 1.45f, fade(col, a * 0.35f));
+        if (glow > 0) c.glow(x, y, sz * (1.2f + glow), fade(col, a * 0.6f * glow));
         switch (shape) {
             case 0 -> {
                 float st = Math.max(1.3f, sz * 0.16f);

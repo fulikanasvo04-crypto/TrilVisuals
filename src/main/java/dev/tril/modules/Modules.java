@@ -10,7 +10,9 @@ public final class Modules {
     public static final Module LUME = add("Visuals", "Particles", false, "Частицы при ударе и ходьбе", "Particles on hit and walk")
             .mode("mode", "Режим", "Mode", 0, new String[]{"При ударе", "При ходьбе", "Оба"}, new String[]{"On hit", "On walk", "Both"})
             .mode("shape", "Вид", "Shape", 0, new String[]{"Звезды", "Сферы", "Искры", "Снежинки"}, new String[]{"Stars", "Orbs", "Sparkles", "Snowflakes"})
-            .slider("count", "Количество", "Amount", 24, 8, 60, 1);
+            .slider("count", "Количество", "Amount", 24, 8, 60, 1)
+            .slider("size", "Размер %", "Size %", 100, 40, 250, 5)
+            .slider("glow", "Свечение %", "Glow %", 60, 0, 100, 5);
     public static final Module TARGET_ESP = esp();
     public static final Module HAND_SHADERS = add("Visuals", "HandShaders", false, "Неоновый шейдер и подсветка рук от первого лица", "Neon shader glow for first-person hands")
             .mode("mode", "Режим", "Mode", 0, new String[]{"Тема", "Перелив", "Пульс", "Кастом"}, new String[]{"Theme", "Chroma", "Pulse", "Custom"})
@@ -29,7 +31,7 @@ public final class Modules {
             .slider("r", "R", "R", 170, 0, 255, 1).slider("g", "G", "G", 90, 0, 255, 1).slider("b", "B", "B", 255, 0, 255, 1)
             .slider("size", "Размер %", "Size %", 100, 50, 160, 1).toggle("first", "От первого лица", "Show in first person", false);
     public static final Module JUMP_CIRCLE = jumpCircle();
-    public static final Module TRAIL = add("Visuals", "Trail", false, "След за вами", "Trail behind you").slider("length", "Длина", "Length", 20, 8, 40, 1);
+    public static final Module TRAIL = trail();
     public static final Module HIT_MARKER = hitMarker();
     public static final Module CROSSHAIR = crosshair();
     public static final Module LOW_HP = add("Visuals", "LowHP", true, "Красная виньетка при малом здоровье", "Red vignette on low health").slider("hp", "HP", "HP", 8, 2, 16, 1);
@@ -102,6 +104,15 @@ public final class Modules {
                 .slider("radius", "Радиус", "Radius", 1.6f, 0.5f, 4f, 0.1f)
                 .slider("speed", "Скорость", "Speed", 1f, 0.3f, 3f, 0.1f)
                 .slider("width", "Толщина", "Thickness", 3, 1, 8, 0.5f)
+                .mode("color", "Цвет", "Color", 0, new String[]{"Тема", "Перелив", "Кастом"}, new String[]{"Theme", "Chroma", "Custom"});
+        return rgb(m, 2);
+    }
+
+    private static Module trail() {
+        Module m = add("Visuals", "Trail", false, "След за вами", "Trail behind you")
+                .slider("length", "Длина", "Length", 20, 8, 40, 1) // must stay first: v() is the length
+                .mode("mode", "Стиль", "Style", 0, new String[]{"Неон", "Линия", "Частицы", "Пунктир"}, new String[]{"Neon", "Line", "Particles", "Dashed"})
+                .slider("width", "Толщина", "Width", 4, 1, 10, 0.5f)
                 .mode("color", "Цвет", "Color", 0, new String[]{"Тема", "Перелив", "Кастом"}, new String[]{"Theme", "Chroma", "Custom"});
         return rgb(m, 2);
     }

@@ -29,6 +29,8 @@ public final class Game {
     public static final ArrayDeque<Vec3> trail = new ArrayDeque<>();
     public static final Item[] BIND_ITEMS = {Items.NETHERITE_SCRAP, Items.ENDER_PEARL, Items.FIREWORK_ROCKET};
     public static float fov = 70;
+    /** Total number of trail points ever added; gives every point a stable id. */
+    public static long trailCount;
     public static long lastHit;
     public static boolean crit;
     private static LivingEntity attacked;
@@ -54,6 +56,8 @@ public final class Game {
         float own = e == attacked ? 1f - (System.currentTimeMillis() - lastHit) / 500f : 0f;
         return Math.clamp(Math.max(own, e.hurtTime / 10f), 0f, 1f);
     }
+
+    public static LivingEntity attacked() { return attacked; }
 
     public static void attack(LivingEntity entity) {
         // client-side estimate of the vanilla critical hit conditions, checked before the attack resets them
@@ -122,6 +126,7 @@ public final class Game {
         while (waves.size() > 8) waves.poll();
 
         trail.add(mc.player.position().add(0, 0.15, 0));
+        trailCount++;
         while (trail.size() > (int) Modules.TRAIL.v()) trail.poll();
 
         int[] keys = {GLFW.GLFW_KEY_Z, GLFW.GLFW_KEY_X, GLFW.GLFW_KEY_V};
