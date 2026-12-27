@@ -42,6 +42,8 @@ public final class Modules {
     public static final Module ITEM_SCROLLER = add("Visuals", "ItemScroller", false, "Позволяет быстро перемещать предметы в инвентаре зажатием мыши и колесиком", "Move items quickly with mouse drag and wheel")
             .slider("delay", "Задержка, мс", "Delay, ms", 80, 30, 200, 5).toggle("wheel", "Колесико мыши", "Mouse wheel", true);
 
+    public static final Module HITBOX = hitbox();
+
     public static final Module SPRINT = add("Utils", "AutoSprint", false, "Автобег при движении вперед", "Sprints while moving forward");
     public static final Module KILL_MESSAGE = add("Utils", "KillMessage", false, "«gg» в чат после победы над игроком", "Sends gg after you defeat a player");
     public static final Module FRIENDS = add("Utils", "Friends", true, "Колесико по игроку добавляет в друзья", "Middle click a player to add a friend");
@@ -69,11 +71,23 @@ public final class Modules {
 
     private static Module esp() {
         return add("Visuals", "TargetESP", true, "Подсветка текущей цели", "Highlights current target")
-                .mode("mode", "Режим", "Mode", 0, new String[]{"Кольцо", "Души", "Ромб"}, new String[]{"Ring", "Souls", "Diamond"})
+                .mode("mode", "Режим", "Mode", 0, new String[]{"Кольцо", "Души", "Ромб", "Цепи", "Молнии"}, new String[]{"Ring", "Souls", "Diamond", "Chains", "Lightning"})
                 .slider("speed", "Скорость", "Speed", 1.5f, 0, 5, 0.1f)
                 .slider("size", "Размер %", "Size %", 100, 30, 200, 1)
                 .mode("color", "Цвет", "Color", 0, new String[]{"Тема", "Кастом"}, new String[]{"Theme", "Custom"})
                 .slider("r", "R", "R", 255, 0, 255, 1).slider("g", "G", "G", 100, 0, 255, 1).slider("b", "B", "B", 255, 0, 255, 1);
+    }
+
+    private static Module hitbox() {
+        Module m = add("Visuals", "CustomHitBox", false, "Кастомные хитбоксы целей и сущностей", "Custom entity hitboxes")
+                .mode("color", "Цвет", "Color", 0, new String[]{"Тема", "Перелив", "Кастом"}, new String[]{"Theme", "Chroma", "Custom"})
+                .slider("r", "R", "R", 255, 0, 255, 1).slider("g", "G", "G", 100, 0, 255, 1).slider("b", "B", "B", 40, 0, 255, 1)
+                .slider("fill", "Заливка %", "Fill alpha %", 12, 0, 100, 1)
+                .slider("width", "Толщина линий", "Line width", 1.5f, 0.5f, 5, 0.5f)
+                .toggle("hurt", "Краснеть при ударе", "Red on hit", true)
+                .toggle("players", "Игроки", "Players", true).toggle("mobs", "Мобы", "Mobs", true);
+        for (String id : new String[]{"r", "g", "b"}) m.get(id).visible = () -> m.get("color").index() == 2;
+        return m;
     }
 
     private static Module hud(String name, String ru, String en) {

@@ -6,7 +6,11 @@ import dev.tril.modules.Modules;
 import dev.tril.render.Canvas;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -75,6 +79,7 @@ final class WorldFx {
                 }
             }
         }
+        if (Modules.HITBOX.enabled) hitboxes(c, mc, pt);
         LivingEntity target = Game.target(mc);
         if (Modules.TARGET_ESP.enabled && target != null && mc.player.hasLineOfSight(target)) esp(c, target, pt);
         float since = (System.currentTimeMillis() - Game.lastHit) / 300f;
@@ -139,7 +144,7 @@ final class WorldFx {
         boolean theme = m.get("color").index() == 0;
         int col1 = theme ? Config.from() : (0xFF000000 | (int) m.get("r").value << 16 | (int) m.get("g").value << 8 | (int) m.get("b").value);
         int col2 = theme ? Config.to() : col1;
-        float hitAge = (System.currentTimeMillis() - Game.lastHit) / 600f, hurt = (hitAge >= 0 && hitAge < 1f) ? (1f - hitAge) : 0f;
+        float hurt = Game.hurt(target);
         if (hurt > 0) { col1 = lerp(col1, 0xFFFF1A35, hurt); col2 = lerp(col2, 0xFFFF1A35, hurt); }
         Vec3 base = target.getPosition(pt);
         double h = target.getBbHeight(), rad = target.getBbWidth() * 0.85 * sc;
@@ -171,6 +176,8 @@ final class WorldFx {
                     }
                 }
             }
+            case 3 -> chains(c, base.add(0, h * 0.5, 0), h, target.getBbWidth() * 0.95 * sc, col1, col2);
+            case 4 -> lightning(c, base, h, target.getBbWidth() * 0.8 * sc, col1, col2, hurt, m.get("speed").value);
             default -> {
                 float[] s = project(base.add(0, h * 0.52, 0));
                 if (s != null) {
@@ -192,6 +199,106 @@ final class WorldFx {
                     }
                 }
             }
+        }
+    }
+
+    /** Two crossing tilted loops of links; neighbouring links are turned by 90 degrees. */
+    private static void chains(Canvas c, Vec3 mid, double h, double r, int col1, int col2) {
+        r = Math.max(r, 0.35);
+        double tilt = h * 0.3;
+        int links = Math.max(16, (int) (Math.PI * 2 * Math.hypot(r, tilt * 0.7) / 0.13));
+        for (int chain = 0; chain < 2; chain++) {
+            double side = chain == 0 ? 1 : -1;
+            for (int i = 0; i < links; i++) {
+                double a = Math.PI * 2 * i / links + spin * side;
+                // the slope is fixed in space while the links travel along it
+                Vec3 at = mid.add(Math.cos(a) * r, Math.cos(a) * tilt * side, Math.sin(a) * r);
+                Vec3 along = new Vec3(-Math.sin(a) * r, -Math.sin(a) * tilt * side, Math.cos(a) * r).normalize();
+                Vec3 out = new Vec3(Math.cos(a), 0, Math.sin(a));
+                Vec3 across = i % 2 == 0 ? out : along.cross(out).normalize();
+                float[] pts = new float[22];
+                float depth = 1;
+                boolean ok = true;
+                for (int j = 0; j <= 10 && ok; j++) {
+                    double u = Math.PI * 2 * j / 10;
+                    float[] s = project(at.add(along.scale(Math.cos(u) * 0.09)).add(across.scale(Math.sin(u) * 0.045)));
+                    if (s == null) ok = false;
+                    else { pts[j * 2] = s[0]; pts[j * 2 + 1] = s[1]; depth = s[2]; }
+                }
+                if (!ok) continue;
+                int col = lerp(col1, col2, (float) ((Math.sin(a) + 1) * 0.5));
+                float width = Math.clamp(focal * 0.018f / depth, 1f, 4f);
+                c.line(width * 3, fade(col, 0.22f), pts);
+                c.line(width, fade(col, 0.95f), pts);
+            }
+        }
+    }
+
+    /** Jagged bolts that are regenerated a few times per second. */
+    private static void lightning(Canvas c, Vec3 base, double h, double r, int col1, int col2, float hurt, float speed) {
+        long frame = System.currentTimeMillis() / (long) (140 / Math.max(0.5f, speed));
+        int bolts = hurt > 0 ? 10 : 6;
+        for (int b = 0; b < bolts; b++) {
+            java.util.Random rnd = new java.util.Random(frame * 31 + b * 7919L);
+            double a = rnd.nextDouble() * Math.PI * 2, turn = (rnd.nextDouble() - 0.5) * 3;
+            double y0 = rnd.nextDouble() * h, y1 = rnd.nextDouble() * h;
+            float[] pts = new float[18];
+            float depth = 1;
+            boolean ok = true;
+            for (int i = 0; i <= 8 && ok; i++) {
+                double t = i / 8.0, j = i == 0 || i == 8 ? 0 : 0.11;
+                double ang = a + turn * t, rad = r + (rnd.nextDouble() - 0.5) * j * 2;
+                float[] s = project(base.add(Math.cos(ang) * rad, y0 + (y1 - y0) * t + (rnd.nextDouble() - 0.5) * j * 2, Math.sin(ang) * rad));
+                if (s == null) ok = false;
+                else { pts[i * 2] = s[0]; pts[i * 2 + 1] = s[1]; depth = s[2]; }
+            }
+            if (!ok) continue;
+            int col = lerp(col1, col2, (float) b / bolts);
+            float width = Math.clamp(focal * 0.014f / depth, 0.8f, 3.5f) * (1 + hurt);
+            c.line(width * 5, fade(col, 0.16f), pts);
+            c.line(width * 2.2f, fade(col, 0.6f), pts);
+            c.line(width * 0.8f, fade(0xFFFFFFFF, 0.95f), pts);
+        }
+    }
+
+    /** Boxes only for entities the player can actually see. */
+    private static void hitboxes(Canvas c, Minecraft mc, float pt) {
+        var m = Modules.HITBOX;
+        for (Entity entity : mc.level.entitiesForRendering()) {
+            if (!(entity instanceof LivingEntity e) || e == mc.player || e.isInvisible() || !e.isAlive()) continue;
+            boolean wanted = e instanceof Player ? m.get("players").on() : e instanceof Mob && m.get("mobs").on();
+            if (!wanted || mc.player.distanceTo(e) > 48 || !mc.player.hasLineOfSight(e)) continue;
+            int col = switch (m.get("color").index()) {
+                case 1 -> 0xFF000000 | java.awt.Color.HSBtoRGB((System.currentTimeMillis() % 4000) / 4000f, 0.75f, 1f);
+                case 2 -> 0xFF000000 | (int) m.get("r").value << 16 | (int) m.get("g").value << 8 | (int) m.get("b").value;
+                default -> Config.to();
+            };
+            if (m.get("hurt").on()) col = lerp(col, 0xFFFF1A35, Game.hurt(e));
+            AABB box = e.getBoundingBox().move(e.getPosition(pt).subtract(e.position()));
+            Vec3[] v = new Vec3[8];
+            for (int i = 0; i < 8; i++)
+                v[i] = new Vec3((i & 1) == 0 ? box.minX : box.maxX, (i & 2) == 0 ? box.minY : box.maxY, (i & 4) == 0 ? box.minZ : box.maxZ);
+            float fill = m.get("fill").value / 100f;
+            if (fill > 0) {
+                // only faces turned towards the camera, so the alpha does not stack
+                boolean[] front = {eye.x < box.minX, eye.x > box.maxX, eye.y < box.minY, eye.y > box.maxY, eye.z < box.minZ, eye.z > box.maxZ};
+                int[][] faces = {{0, 2, 6, 4}, {1, 3, 7, 5}, {0, 1, 5, 4}, {2, 3, 7, 6}, {0, 1, 3, 2}, {4, 5, 7, 6}};
+                for (int f = 0; f < 6; f++) {
+                    if (!front[f]) continue;
+                    float[] pts = new float[8];
+                    boolean ok = true;
+                    for (int i = 0; i < 4 && ok; i++) {
+                        float[] s = project(v[faces[f][i]]);
+                        if (s == null) ok = false;
+                        else { pts[i * 2] = s[0]; pts[i * 2 + 1] = s[1]; }
+                    }
+                    if (ok) c.poly(fade(col, fill), fade(col, fill), pts);
+                }
+            }
+            float width = m.get("width").value;
+            for (int i = 0; i < 8; i++)
+                for (int bit = 1; bit <= 4; bit <<= 1)
+                    if ((i & bit) == 0) segment(c, v[i], v[i | bit], width, col);
         }
     }
 

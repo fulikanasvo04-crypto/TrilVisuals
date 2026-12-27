@@ -273,6 +273,13 @@ public final class Canvas {
         return nvglCreateImageFromHandle(vg, glId, w, h, NVG_IMAGE_NEAREST | NVG_IMAGE_NODELETE);
     }
 
+    /** The game may reset filtering on its textures, so this is applied before every draw. */
+    public void nearest(int glId) {
+        glBindTexture(GL_TEXTURE_2D, glId);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    }
+
     public void deleteImage(int image) { nvgDeleteImage(vg, image); }
 
     /** Draws the 8x8 face of a 64x64 skin. */

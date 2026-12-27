@@ -48,6 +48,12 @@ public final class Game {
         return held.add(code);
     }
 
+    /** Red flash strength 0..1: the entity we hit, or any entity in its hurt animation. */
+    public static float hurt(LivingEntity e) {
+        float own = e == attacked ? 1f - (System.currentTimeMillis() - lastHit) / 500f : 0f;
+        return Math.clamp(Math.max(own, e.hurtTime / 10f), 0f, 1f);
+    }
+
     public static void attack(LivingEntity entity) {
         attacked = entity;
         lastHit = System.currentTimeMillis();

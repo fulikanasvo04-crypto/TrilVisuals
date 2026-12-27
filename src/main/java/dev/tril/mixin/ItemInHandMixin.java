@@ -24,6 +24,10 @@ public class ItemInHandMixin {
     private void tril$push(AbstractClientPlayer player, float partialTick, float pitch, InteractionHand hand, float swing,
                            ItemStack item, float equip, PoseStack pose, SubmitNodeCollector collector, int light, CallbackInfo ci) {
         pose.pushPose();
+        // heads and spheres sit low in the hand, so lift them even when ViewModel is off
+        boolean isSkull = item.getItem() instanceof BlockItem bi && bi.getBlock() instanceof AbstractSkullBlock;
+        if (isSkull) pose.translate(0f, 0.2f, 0f);
+
         Module m = Modules.VIEW_MODEL;
         if (m == null || !m.enabled) return;
 
@@ -35,15 +39,10 @@ public class ItemInHandMixin {
         float y = (float) m.get(side + "y").value;
         float z = (float) m.get(side + "z").value;
 
-        boolean isSkull = item.getItem() instanceof BlockItem bi && bi.getBlock() instanceof AbstractSkullBlock;
-        if (isSkull) {
-            y += 0.25f;
-        }
-
         pose.translate(x, y, z);
 
         float px = right ? 0.56f : -0.56f;
-        float py = isSkull ? -0.45f : -0.52f;
+        float py = -0.52f;
         float pz = -0.72f;
         float size = (float) m.get("size").value / 100f;
 

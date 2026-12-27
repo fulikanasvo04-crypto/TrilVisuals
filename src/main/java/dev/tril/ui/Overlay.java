@@ -47,7 +47,7 @@ public final class Overlay {
         Input.poll(window, (float) fw[0] / ww[0], scale);
         try {
             if (canvas == null) canvas = Canvas.create();
-            if (hud && ArmorHud.needsSnapshot()) canvas.snapshotNextFrame();
+            if (hud && (ArmorHud.needsSnapshot() || TargetItems.needsSnapshot())) canvas.snapshotNextFrame();
             canvas.frame(fw[0], fh[0], scale, menu ? () -> MainMenu.background(canvas) : null, () -> {
                 if (menu) MainMenu.draw(canvas, mc, dt);
                 if (hud) Hud.draw(canvas, mc, dt, screen != null, screen == null);

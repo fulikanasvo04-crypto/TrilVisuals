@@ -15,7 +15,6 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import org.lwjgl.glfw.GLFW;
 
 import java.time.LocalTime;
@@ -25,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 public final class Hud {
@@ -51,6 +51,7 @@ public final class Hud {
 
     static void draw(Canvas c, Minecraft mc, float dt, boolean editable, boolean inGame) {
         if (!Input.left || !editable) dragging = null;
+        TargetItems.active = false;
         if (inGame && Input.leftClick) leftClicks.add(System.nanoTime());
         if (inGame && Input.rightClick) rightClicks.add(System.nanoTime());
 
@@ -154,6 +155,7 @@ public final class Hud {
         Identifier id = player.getSkin().body().texturePath();
         if (mc.getTextureManager().getTexture(id).getTexture() instanceof GlTexture texture) {
             int glId = texture.glId();
+            c.nearest(glId);
             Integer image = faces.get(glId);
             if (image == null) faces.put(glId, image = c.wrapTexture(glId, 64, 64));
             return image;
@@ -169,40 +171,62 @@ public final class Hud {
         if (found != null) shownTarget = found;
         if (shownTarget == null || show < 0.02f) return;
         LivingEntity t = shownTarget;
+        if (t.level() != mc.level || (t != mc.player && t.isInvisible())) return;
         health.target = Math.clamp(t.getHealth() / t.getMaxHealth(), 0, 1);
         float hp = health.update(dt, 10);
-        widget(c, Modules.TARGET_HUD, c.width / 2 + 24, c.height / 2 + 20, 180, 62, dt, editable, () -> {
-            c.alpha(show);
-            c.panel(0, 0, 180, 62);
-            float hurt = t.hurtTime > 0 ? Math.min(1f, t.hurtTime / 8f) : 0f;
-            int rCol = ((int) (255 * hurt) << 24) | 0xFF2020;
-            if (hurt > 0.05f) c.glow(31, 31, 32, ((int) (130 * hurt) << 24) | 0xFF1E1E);
-            c.gradient(8, 8, 46, 46, 8, hurt > 0.1f ? rCol : Config.from(), hurt > 0.1f ? 0xFFFF5252 : Config.to());
-            int image = face(c, mc, t);
-            String name = t.getName().getString();
-            if (image != 0) c.face(image, 10, 10, 42);
-            else c.centered(name.substring(0, Math.min(1, name.length())), 31, 32, 20, true, 0xFFFFFFFF);
-            if (hurt > 0.05f) c.rect(10, 10, 42, 42, 5, ((int) (145 * hurt) << 24) | 0xFF1818);
-            String value = String.format("%.1f", t.getHealth());
-            float vw = c.textWidth(value, 12, true);
-            String cut = name;
-            while (!cut.isEmpty() && c.textWidth(cut, 11.5f, true) > 104 - vw) cut = cut.substring(0, cut.length() - 1);
-            c.text(cut, 62, 16, 11.5f, true, Canvas.TEXT);
-            c.text(value, 170 - vw, 16, 12, true, Config.to());
-            c.rect(62, 27, 108, 6, 3, Canvas.OUTLINE);
-            c.gradient(62, 27, Math.max(6, 108 * hp), 6, 3, Config.from(), Config.to());
-            if (t.getAbsorptionAmount() > 0) c.rect(62, 27, Math.min(108, 108 * t.getAbsorptionAmount() / t.getMaxHealth()), 2, 1, 0xFFFFE066);
-            float x = 62;
-            for (EquipmentSlot slot : ARMOR) {
-                if (t.getItemBySlot(slot).isEmpty()) continue;
-                c.icon("shield", x, 41, 11, Config.to());
-                x += 14;
-            }
-            if (!t.getMainHandItem().isEmpty()) { c.icon("tool", x, 41, 11, Canvas.TEXT); x += 14; }
-            if (x == 62) c.text(Text.t("Без снаряжения", "No equipment"), 62, 47, 9.5f, false, Canvas.MUTED);
-            if (t.getOffhandItem().is(Items.TOTEM_OF_UNDYING)) c.icon("bolt", 157, 41, 11, 0xFF5EE08A);
-            c.alpha(1);
-        });
+
+        float k = Modules.TARGET_HUD.v() / 100f;
+        float[] p = place(c, Modules.TARGET_HUD.name, c.width / 2 + 24, c.height / 2 + 20, TargetItems.WIDTH * k, TargetItems.HEIGHT * k, dt, editable);
+        float x = Math.round(p[0]), y = Math.round(p[1]);
+        c.push(x, y, k);
+        c.alpha(show);
+        float w = TargetItems.WIDTH;
+        c.panel(0, 0, w, TargetItems.HEIGHT);
+        float hurt = Game.hurt(t);
+        if (hurt > 0.05f) c.glow(31, 31, 34, ((int) (140 * hurt) << 24) | 0xFF1E1E);
+        c.gradient(8, 8, 46, 46, 8, Config.from(), Config.to());
+        String name = t.getName().getString();
+        int image = face(c, mc, t);
+        if (image != 0) c.face(image, 10, 10, 42);
+        else c.centered(name.substring(0, Math.min(1, name.length())), 31, 32, 20, true, 0xFFFFFFFF);
+        if (hurt > 0.05f) c.rect(8, 8, 46, 46, 8, ((int) (150 * hurt) << 24) | 0xFF1818);
+
+        // badge: friend first, otherwise compare effective health
+        String badge = "";
+        int badgeColor = 0;
+        if (t instanceof Player && Config.data.friends.contains(name)) {
+            badge = "FRIEND";
+            badgeColor = 0xFF38BDF8;
+        } else if (t != mc.player) {
+            float diff = mc.player.getHealth() + mc.player.getAbsorptionAmount() - t.getHealth() - t.getAbsorptionAmount();
+            badge = diff > 0.05f ? "WIN" : diff < -0.05f ? "LOSE" : "DRAW";
+            badgeColor = diff > 0.05f ? 0xFF22C55E : diff < -0.05f ? 0xFFEF4444 : 0xFF8B8F9C;
+        }
+        float bw = badge.isEmpty() ? 0 : c.textWidth(badge, 8.5f, true) + 10;
+        if (bw > 0) {
+            c.rect(w - 8 - bw, 9, bw, 13, 4, badgeColor);
+            c.centered(badge, w - 8 - bw / 2, 15.8f, 8.5f, true, 0xFFFFFFFF);
+        }
+        String cut = name;
+        while (!cut.isEmpty() && c.textWidth(cut, 11.5f, true) > w - 76 - bw) cut = cut.substring(0, cut.length() - 1);
+        c.text(cut, 62, 16, 11.5f, true, Canvas.TEXT);
+
+        String value = String.format(Locale.ROOT, "%.1f HP", t.getHealth());
+        c.text(value, 62, 31, 10.5f, true, Config.to());
+        if (t.getAbsorptionAmount() > 0)
+            c.text(String.format(Locale.ROOT, "+%.1f", t.getAbsorptionAmount()), 66 + c.textWidth(value, 10.5f, true), 31, 10.5f, true, 0xFFFFD84A);
+        String distance = String.format(Locale.ROOT, "%.1f м", mc.player.distanceTo(t));
+        if (Config.data.english) distance = distance.replace("м", "m");
+        c.text(distance, w - 8 - c.textWidth(distance, 9.5f, false), 31, 9.5f, false, Canvas.MUTED);
+
+        float bar = w - 70;
+        c.rect(62, 42, bar, 6, 3, Canvas.OUTLINE);
+        c.gradient(62, 42, Math.max(6, bar * hp), 6, 3, Config.from(), Config.to());
+        if (t.getAbsorptionAmount() > 0) c.rect(62, 42, Math.min(bar, bar * t.getAbsorptionAmount() / t.getMaxHealth()), 2, 1, 0xFFFFD84A);
+        TargetItems.slots(c);
+        c.alpha(1);
+        c.pop();
+        TargetItems.stamp(c, t, x, y, k, show);
     }
 
     private static void binds(Canvas c, Minecraft mc, float dt, boolean editable) {
