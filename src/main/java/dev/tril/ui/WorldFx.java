@@ -30,6 +30,8 @@ final class WorldFx {
         float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
         double time = (System.currentTimeMillis() % 1_000_000) / 1000.0;
 
+        renderSkyShader(c, mc, time);
+
         if (Modules.JUMP_CIRCLE.enabled) {
             long now = System.currentTimeMillis();
             for (Game.Wave w : Game.waves) {
@@ -77,6 +79,7 @@ final class WorldFx {
         }
         LivingEntity target = Game.target(mc);
         if (Modules.TARGET_ESP.enabled && target != null && mc.player.hasLineOfSight(target)) esp(c, target, pt);
+        renderHandShader(c, mc, time);
         float since = (System.currentTimeMillis() - Game.lastHit) / 300f;
         if (Modules.HIT_MARKER.enabled && since < 1) {
             float near = 4 + since * 3, far = near + 6;
@@ -92,6 +95,78 @@ final class WorldFx {
         }
     }
 
+    private static void renderSkyShader(Canvas c, Minecraft mc, double time) {
+        if (!Modules.SKY_SHADERS.enabled || mc.level == null || mc.player == null) return;
+        var sm = Modules.SKY_SHADERS;
+        int mode = sm.get("mode").index();
+        float alpha = sm.get("alpha").value / 100f;
+        int stars = (int) sm.get("stars").value;
+        int col1 = switch (mode) {
+            case 1 -> 0xFF1A103C;
+            case 2 -> 0xFFFF5E3A;
+            case 3 -> 0xFF000000 | (int) sm.get("r").value << 16 | (int) sm.get("g").value << 8 | (int) sm.get("b").value;
+            default -> Config.from();
+        };
+        int col2 = switch (mode) {
+            case 1 -> 0xFF5B2EFF;
+            case 2 -> 0xFFA820FF;
+            case 3 -> col1;
+            default -> Config.to();
+        };
+        for (int i = 0; i < 24; i++) {
+            double az = i * Math.PI / 12 + time * 0.04;
+            double el = 0.28 + (i % 4) * 0.22;
+            Vec3 skyPt = eye.add(Math.cos(az) * Math.cos(el) * 60, Math.sin(el) * 60, Math.sin(az) * Math.cos(el) * 60);
+            if (visible(mc, skyPt)) {
+                float[] s = project(skyPt);
+                if (s != null) {
+                    int col = lerp(col1, col2, (float) ((Math.sin(az + time * 0.3) + 1) * 0.5));
+                    c.glow(s[0], s[1], Math.max(85f, c.width * 0.16f), fade(col, alpha * 0.28f));
+                }
+            }
+        }
+        for (int i = 0; i < stars; i++) {
+            double az = i * 2.39996 + time * 0.025;
+            double el = 0.14 + ((i * 37) % 100) / 100.0 * 0.82;
+            Vec3 starPt = eye.add(Math.cos(az) * Math.cos(el) * 75, Math.sin(el) * 75, Math.sin(az) * Math.cos(el) * 75);
+            if (visible(mc, starPt)) {
+                float[] s = project(starPt);
+                if (s != null) {
+                    float twinkle = (float) (0.45 + 0.55 * Math.sin(time * 3.0 + i * 1.7));
+                    float sz = 1.6f + (i % 3) * 0.9f;
+                    int sCol = lerp(col2, 0xFFFFFFFF, 0.65f);
+                    c.glow(s[0], s[1], sz * 2.2f, fade(sCol, alpha * twinkle * 0.85f));
+                }
+            }
+        }
+    }
+
+    private static void renderHandShader(Canvas c, Minecraft mc, double time) {
+        if (!Modules.HAND_SHADERS.enabled || mc.player == null || !mc.options.getCameraType().isFirstPerson()) return;
+        var hm = Modules.HAND_SHADERS;
+        int mode = hm.get("mode").index();
+        float alpha = hm.get("alpha").value / 100f;
+        float speed = hm.get("speed").value;
+        int col = switch (mode) {
+            case 1 -> java.awt.Color.HSBtoRGB((float) ((time * speed * 0.18) % 1.0), 0.85f, 1.0f);
+            case 2 -> lerp(Config.from(), Config.to(), (float) ((Math.sin(time * speed * 2.5) + 1) * 0.5));
+            case 3 -> 0xFF000000 | (int) hm.get("r").value << 16 | (int) hm.get("g").value << 8 | (int) hm.get("b").value;
+            default -> Config.to();
+        };
+        float pulse = mode == 2 ? (float) (0.65 + 0.35 * Math.sin(time * speed * 3.0)) : 1.0f;
+        float swing = mc.player.getAttackAnim(mc.getDeltaTracker().getGameTimeDeltaPartialTick(true));
+        float rx = c.width * 0.80f - swing * 28f;
+        float ry = c.height * 0.78f + (float) Math.sin(time * 2.0) * 4f - swing * 18f;
+        float rSize = Math.min(c.width, c.height) * 0.24f;
+        c.glow(rx, ry, rSize, fade(col, alpha * pulse * 0.36f));
+        c.glow(rx + 18f, ry + 18f, rSize * 0.62f, fade(lerp(col, 0xFFFFFFFF, 0.35f), alpha * pulse * 0.28f));
+        if (!mc.player.getOffhandItem().isEmpty()) {
+            float lx = c.width * 0.20f;
+            float ly = c.height * 0.80f + (float) Math.cos(time * 2.0) * 4f;
+            c.glow(lx, ly, rSize * 0.88f, fade(col, alpha * pulse * 0.32f));
+        }
+    }
+
     private static boolean visible(Minecraft mc, Vec3 pos) {
         return mc.level.clip(new ClipContext(eye, pos, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, mc.player)).getType() == HitResult.Type.MISS;
     }
@@ -100,7 +175,7 @@ final class WorldFx {
         float a = ((col >>> 24) & 0xFF) / 255f;
         c.glow(x, y, sz * 1.45f, fade(col, a * 0.35f));
         switch (shape) {
-            case 0 -> { // Stars (5-конечная звезда)
+            case 0 -> {
                 float st = Math.max(1.3f, sz * 0.16f);
                 for (int i = 0; i < 5; i++) {
                     double a1 = rot + i * Math.PI * 0.4, a2 = rot + (i + 2) * Math.PI * 0.4;
@@ -108,13 +183,13 @@ final class WorldFx {
                 }
                 c.glow(x, y, sz * 0.45f, fade(0xFFFFFFFF, a * 0.85f));
             }
-            case 2 -> { // Sparkles (4-лучевая искра)
+            case 2 -> {
                 float st = Math.max(1.4f, sz * 0.18f), cs = (float) Math.cos(rot), sn = (float) Math.sin(rot);
                 c.line(st, col, x - cs * sz, y - sn * sz, x + cs * sz, y + sn * sz);
                 c.line(st, col, x + sn * sz, y - cs * sz, x - sn * sz, y + cs * sz);
                 c.glow(x, y, sz * 0.5f, fade(0xFFFFFFFF, a * 0.9f));
             }
-            case 3 -> { // Snowflakes (снежинка)
+            case 3 -> {
                 float st = Math.max(1.2f, sz * 0.15f);
                 for (int i = 0; i < 3; i++) {
                     double ang = rot + i * Math.PI / 3;
@@ -123,12 +198,13 @@ final class WorldFx {
                 }
                 c.glow(x, y, sz * 0.4f, fade(0xFFFFFFFF, a * 0.8f));
             }
-            default -> { // Orbs (светящиеся сферы)
+            default -> {
                 c.glow(x, y, sz, col);
                 c.glow(x, y, sz * 0.42f, fade(0xFFFFFFFF, a * 0.85f));
             }
         }
     }
+
     private static void esp(Canvas c, LivingEntity target, float pt) {
         var m = Modules.TARGET_ESP;
         long now = System.nanoTime();
@@ -217,3 +293,4 @@ final class WorldFx {
         for (int i = 1; i <= 48; i++) { double a = i * Math.PI / 24; Vec3 nxt = ctr.add(Math.cos(a) * r, 0, Math.sin(a) * r); segment(c, last, nxt, w, col); last = nxt; }
     }
 }
+
