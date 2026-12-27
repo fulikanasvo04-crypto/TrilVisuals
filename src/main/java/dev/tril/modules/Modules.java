@@ -19,9 +19,15 @@ public final class Modules {
             .slider("r", "R", "R", 255, 0, 255, 1).slider("g", "G", "G", 90, 0, 255, 1).slider("b", "B", "B", 180, 0, 255, 1);
     public static final Module SKY_SHADERS = add("Visuals", "SkyShaders", false, "Кастомное шейдерное небо и звёздный купол", "Custom shader sky and star dome")
             .mode("mode", "Режим", "Mode", 0, new String[]{"Градиент", "Космос", "Закат", "Кастом"}, new String[]{"Gradient", "Cosmos", "Sunset", "Custom"})
-            .slider("alpha", "Насыщенность %", "Intensity %", 65, 15, 100, 1)
-            .slider("stars", "Звёзды", "Stars", 45, 0, 120, 1)
+            .slider("alpha", "Яркость %", "Brightness %", 65, 15, 100, 1)
+            .slider("stars", "Звёзды", "Stars", 90, 0, 250, 1)
             .slider("r", "R", "R", 120, 0, 255, 1).slider("g", "G", "G", 60, 0, 255, 1).slider("b", "B", "B", 255, 0, 255, 1);
+    public static final Module COSMETICS = add("Visuals", "Cosmetics", false, "3D-косметика на игроке", "3D cosmetics on your player")
+            .toggle("halo", "Нимб", "Halo", true).toggle("cape", "Плащ", "Cape", true).toggle("wings", "Крылья", "Wings", true)
+            .mode("wingmode", "Тип крыльев", "Wing style", 0, new String[]{"Ангельские", "Демонические", "Неоновые"}, new String[]{"Angel", "Demon", "Neon"})
+            .mode("color", "Цвет", "Color", 0, new String[]{"Тема", "Перелив", "Кастом"}, new String[]{"Theme", "Chroma", "Custom"})
+            .slider("r", "R", "R", 170, 0, 255, 1).slider("g", "G", "G", 90, 0, 255, 1).slider("b", "B", "B", 255, 0, 255, 1)
+            .slider("size", "Размер %", "Size %", 100, 50, 160, 1).toggle("first", "От первого лица", "Show in first person", false);
     public static final Module JUMP_CIRCLE = add("Visuals", "JumpCircle", true, "Волна в точке прыжка", "Wave where you jump");
     public static final Module TRAIL = add("Visuals", "Trail", false, "След за вами", "Trail behind you").slider("length", "Длина", "Length", 20, 8, 40, 1);
     public static final Module HIT_MARKER = add("Visuals", "HitMarker", true, "Крестик при ударе", "Cross on hit");

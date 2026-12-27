@@ -9,6 +9,9 @@ import dev.tril.ui.Overlay;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import dev.tril.modules.Modules;
+import dev.tril.render.CosmeticsRenderer;
+import dev.tril.render.SkyDome;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -23,6 +26,8 @@ public class TrilVisuals implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         Config.load();
+        LevelRenderEvents.COLLECT_SUBMITS.register(SkyDome::submit);
+        LevelRenderEvents.COLLECT_SUBMITS.register(CosmeticsRenderer::submit);
         ClientTickEvents.END_CLIENT_TICK.register(Game::tick);
         ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> Config.save());
         AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
