@@ -56,6 +56,17 @@ public final class TargetItems {
         }
     }
 
+    /** Draws rounded backing tiles only for slots that actually hold an item (used by Compact Card). */
+    static void slotsPresent(Canvas c, LivingEntity entity) {
+        if (entity == null) return;
+        for (int i = 0; i < SLOTS.length; i++) {
+            if (!entity.getItemBySlot(SLOTS[i]).isEmpty()) {
+                c.rect(slotX(i), top, slotSize, slotSize, radius, tileColor);
+                c.roundedOutline(slotX(i), top, slotSize, slotSize, radius, 0.75f, 0x26FFFFFF);
+            }
+        }
+    }
+
     static void stamp(Canvas c, LivingEntity entity, float cardX, float cardY, float scale, float show) {
         target = entity;
         x = cardX;

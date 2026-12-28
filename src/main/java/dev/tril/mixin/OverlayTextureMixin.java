@@ -1,7 +1,6 @@
 package dev.tril.mixin;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import dev.tril.modules.Modules;
 import dev.tril.render.HitColor;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -18,7 +17,7 @@ public class OverlayTextureMixin {
 
     @Inject(method = "setupOverlayColor", at = @At("HEAD"), require = 0)
     private void tril$customHitOverlay(CallbackInfo ci) {
-        if (!Modules.CUSTOM_HIT_COLOR.enabled || texture == null) return;
+        if (texture == null) return;
         int packed = HitColor.currentArgb();
         if (!HitColor.dirty(packed)) return;
         NativeImage img = texture.getPixels();

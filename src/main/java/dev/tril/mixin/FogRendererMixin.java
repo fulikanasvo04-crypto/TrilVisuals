@@ -27,15 +27,29 @@ public class FogRendererMixin {
 
         if (dev.tril.modules.Modules.CUSTOM_WORLD.enabled && dev.tril.modules.Modules.CUSTOM_WORLD.getBool("fog", true)) {
             var cw = dev.tril.modules.Modules.CUSTOM_WORLD;
-            data.environmentalStart = cw.getFloat("fogStart", 28f);
-            data.environmentalEnd = Math.max(data.environmentalStart + 8f, cw.getFloat("fogEnd", 128f));
+            float density = Math.clamp(cw.getFloat("fogDensity", 42f) / 100f, 0.05f, 1.0f);
+            float start = cw.getFloat("fogStart", 28f);
+            float end = Math.max(start + 8f, cw.getFloat("fogEnd", 128f));
+            float range = Math.max(8f, end - start) * (1.35f - density * 0.72f);
+            data.environmentalStart = start * (1.20f - density * 0.45f);
+            data.environmentalEnd = data.environmentalStart + range;
             data.renderDistanceStart = data.environmentalStart;
             data.renderDistanceEnd = data.environmentalEnd;
         }
         // Tint fog to match SkyDome horizon when SkyShaders or CustomWorld is enabled
         if (SkyDome.tintFog()) {
             int c = SkyDome.horizon();
-            data.color.set(((c >> 16) & 255) / 255f, ((c >> 8) & 255) / 255f, (c & 255) / 255f, data.color.w);
+            float r = ((c >> 16) & 255) / 255f;
+            float g = ((c >> 8) & 255) / 255f;
+            float b = (c & 255) / 255f;
+            float blend = dev.tril.modules.Modules.CUSTOM_WORLD.enabled
+                    ? Math.clamp(0.45f + 0.55f * (dev.tril.modules.Modules.CUSTOM_WORLD.getFloat("fogDensity", 42f) / 100f), 0f, 1f)
+                    : 1f;
+            data.color.set(
+                    data.color.x + (r - data.color.x) * blend,
+                    data.color.y + (g - data.color.y) * blend,
+                    data.color.z + (b - data.color.z) * blend,
+                    data.color.w);
         }
     }
 }

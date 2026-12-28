@@ -18,12 +18,12 @@ public class CameraMixin {
 
     @ModifyVariable(method = "setRotation", at = @At("HEAD"), ordinal = 0, argsOnly = true, require = 0)
     private float tril$freelookYaw(float yRot) {
-        return Freelook.active() ? Freelook.yaw() : yRot;
+        return Freelook.active() ? Freelook.yaw() : dev.tril.game.BetterMc.smoothCameraYaw(yRot);
     }
 
     @ModifyVariable(method = "setRotation", at = @At("HEAD"), ordinal = 1, argsOnly = true, require = 0)
     private float tril$freelookPitch(float xRot) {
-        return Freelook.active() ? Freelook.pitch() : xRot;
+        return Freelook.active() ? Freelook.pitch() : dev.tril.game.BetterMc.smoothCameraPitch(xRot);
     }
 }
 

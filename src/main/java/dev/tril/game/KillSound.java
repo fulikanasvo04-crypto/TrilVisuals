@@ -24,8 +24,9 @@ public final class KillSound {
             case 5 -> SoundEvents.GLASS_BREAK;
             default -> SoundEvents.EXPERIENCE_ORB_PICKUP;
         };
-        float vol = Modules.KILL_SOUND.getFloat("volume", 80f) / 100f;
-        float pitch = Modules.KILL_SOUND.getFloat("pitch", 1.15f);
+        float vol = Math.clamp(Modules.KILL_SOUND.getFloat("volume", 80f) / 100f, 0f, 1f);
+        if (vol <= 0.001f) return;
+        float pitch = Math.clamp(Modules.KILL_SOUND.getFloat("pitch", 1.15f), 0.5f, 2.0f);
         mc.getSoundManager().play(SimpleSoundInstance.forUI(event, pitch, vol));
     }
 }

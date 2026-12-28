@@ -42,6 +42,7 @@ final class ChestFarm {
             ItemStack st = slot.getItem();
             if (skipJunk && JUNK.contains(st.getItem())) continue;
             if (filters != null && !matches(st, filters)) continue;
+            if (!hasRoom(mc, st)) continue;
 
             mc.gameMode.handleContainerInput(menu.containerId, slot.index, 0, ContainerInput.QUICK_MOVE, mc.player);
             lastMove = now;
@@ -51,6 +52,18 @@ final class ChestFarm {
         if (Modules.CHEST_FARM.getBool("autoClose", false)) {
             mc.player.closeContainer();
         }
+    }
+
+    private static boolean hasRoom(Minecraft mc, ItemStack incoming) {
+        var inv = mc.player.getInventory();
+        for (int i = 0; i < 36; i++) {
+            ItemStack cur = inv.getItem(i);
+            if (cur.isEmpty()) return true;
+            if (ItemStack.isSameItemSameComponents(cur, incoming) && cur.getCount() < cur.getMaxStackSize()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean matches(ItemStack st, String[] filters) {

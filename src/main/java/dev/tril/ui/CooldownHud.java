@@ -54,31 +54,42 @@ public final class CooldownHud {
 
     public static void drawSlotOverlay(Canvas c, float x, float y, float size, float pct, float sec, int style, float fontSize) {
         int col = pickColor(pct);
-        float r = Math.max(2f, size * 0.18f);
-        c.rect(x, y, size, size, r, 0xA80B0D14);
+        float r = Math.max(2.6f, size * 0.22f);
+        c.rect(x, y, size, size, r, 0xBC0A0D16);
+        c.roundedOutline(x, y, size, size, r, 0.85f, (0x55 << 24) | (col & 0xFFFFFF));
 
         float cx = x + size * 0.5f;
         float cy = y + size * 0.5f;
 
         if (style == 0 || style == 2) {
-            float rad = size * 0.36f;
+            float rad = size * 0.35f;
             float start = (float) (-Math.PI * 0.5);
-            c.ring(cx, cy, rad, Math.max(1.2f, size * 0.075f), 0x35FFFFFF);
-            c.arc(cx, cy, rad, start, start + (float) (Math.PI * 2 * pct), Math.max(1.4f, size * 0.085f), col);
+            float end = start + (float) (Math.PI * 2.0 * pct);
+            float stroke = Math.max(1.3f, size * 0.082f);
+            c.ring(cx, cy, rad, Math.max(1.1f, size * 0.07f), 0x2CFFFFFF);
+            c.arc(cx, cy, rad, start, end, stroke * 1.9f, (0x38 << 24) | (col & 0xFFFFFF));
+            c.arc(cx, cy, rad, start, end, stroke, col);
+            // Tiny luminous head dot at active progress tip
+            float hx = cx + (float) Math.cos(end) * rad;
+            float hy = cy + (float) Math.sin(end) * rad;
+            c.glow(hx, hy, stroke * 2.0f, (0xAA << 24) | (col & 0xFFFFFF));
         }
         if (style == 1 || style == 2) {
-            float bw = size - 2f;
-            float bh = Math.max(1.8f, size * 0.09f);
-            float bx = x + 1f;
-            float by = y + size - bh - 1f;
-            c.rect(bx, by, bw, bh, bh * 0.5f, 0x35FFFFFF);
-            c.rect(bx, by, Math.max(bh, bw * pct), bh, bh * 0.5f, col);
+            float bw = size - 2.6f;
+            float bh = Math.max(2.0f, size * 0.10f);
+            float bx = x + 1.3f;
+            float by = y + size - bh - 1.3f;
+            float fillW = Math.max(bh, bw * pct);
+            c.rect(bx, by, bw, bh, bh * 0.5f, 0x2EFFFFFF);
+            c.rect(bx, by, fillW, bh, bh * 0.5f, col);
+            c.glow(bx + fillW, by + bh * 0.5f, bh * 1.8f, (0x66 << 24) | (col & 0xFFFFFF));
         }
 
         if (sec > 0.05f) {
             String txt = sec >= 10f ? String.format(Locale.ROOT, "%.0f", sec) : String.format(Locale.ROOT, "%.1f", sec);
-            c.glowText(txt, cx - c.textWidth(txt, fontSize, true) * 0.5f, cy + (style == 1 ? -1f : 0.3f),
-                    fontSize, true, 0xFFFFFFFF, (0x99 << 24) | (col & 0xFFFFFF), 3.2f);
+            float ty = cy + (style == 1 ? -1.1f : 0.1f);
+            c.glowText(txt, cx - c.textWidth(txt, fontSize, true) * 0.5f, ty,
+                    fontSize, true, 0xFFFFFFFF, (0xB0 << 24) | (col & 0xFFFFFF), 3.4f);
         }
     }
 

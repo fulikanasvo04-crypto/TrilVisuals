@@ -13,7 +13,7 @@ import java.util.Random;
 
 /** Tracks totem pop events and draws the sleek screen-space pulse. */
 public final class TotemFx {
-    public record Pop(Vec3 pos, long born, boolean self, long seed) {}
+    public record Pop(Vec3 pos, long born, boolean self, long seed, int entityId) {}
 
     public static final ArrayDeque<Pop> pops = new ArrayDeque<>();
     private static final Random RNG = new Random();
@@ -25,7 +25,7 @@ public final class TotemFx {
         if (!Modules.TOTEM_EFFECTS.enabled || entity == null) return;
         boolean self = entity == Minecraft.getInstance().player;
         long now = System.currentTimeMillis();
-        pops.add(new Pop(entity.position().add(0, entity.getBbHeight() * 0.55, 0), now, self, RNG.nextLong()));
+        pops.add(new Pop(entity.position().add(0, entity.getBbHeight() * 0.55, 0), now, self, RNG.nextLong(), entity.getId()));
         while (pops.size() > 6) pops.poll();
         if (self) selfPopAt = now;
     }
@@ -48,25 +48,62 @@ public final class TotemFx {
 
     public static void drawScreen(Canvas c) {
         if (!Modules.TOTEM_EFFECTS.enabled || selfPopAt == 0) return;
-        float age = (System.currentTimeMillis() - selfPopAt) / 1100f;
+        float age = (System.currentTimeMillis() - selfPopAt) / 1250f;
         if (age >= 1f) return;
 
         float strength = Modules.TOTEM_EFFECTS.getFloat("screenGlow", 65f) / 100f;
         if (strength <= 0.01f) return;
 
-        float fade = (float) Math.pow(1f - age, 1.8);
-        int col = color(age);
-        c.vignette(VisualFx.fade(col, 0.58f * strength * fade));
+        float attack = Math.min(1f, age / 0.09f);
+        float decay = (float) Math.pow(1f - age, 1.75);
+        float env = attack * decay * strength;
+        int col1 = color(0f);
+        int col2 = color(1f);
+        int colNow = color(age);
+        float w = c.width, h = c.height;
 
-        float cx = c.width * 0.5f, cy = c.height * 0.44f;
-        float scale = 0.65f + (float) (1.0 - Math.pow(1.0 - Math.min(1f, age * 2.2f), 3)) * 0.55f;
+        // Soft peripheral vignette pulse (keeps center crystal-clear for PvP)
+        c.vignette(VisualFx.fade(colNow, 0.44f * env));
+
+        // 4 smooth directional edge bloom gradients sweeping around the screen border
+        float bandH = Math.max(46f, h * (0.14f + 0.08f * (1f - age)));
+        float bandW = Math.max(46f, w * (0.11f + 0.07f * (1f - age)));
+        int eTop = VisualFx.fade(col1, 0.34f * env);
+        int eBot = VisualFx.fade(col2, 0.36f * env);
+        int eSide = VisualFx.fade(colNow, 0.28f * env);
+        int clear = colNow & 0x00FFFFFF;
+
         c.additive(true);
-        c.glow(cx, cy, 48 * scale, VisualFx.fade(col, 0.45f * strength * fade));
-        c.ring(cx, cy, 24 + age * 72, Math.max(0.8f, 2.8f * fade), VisualFx.fade(col, 0.7f * fade));
+        // Top edge
+        c.gradQuad(eTop, clear, 0, 0, w, 0, w, bandH, 0, bandH);
+        // Bottom edge
+        c.gradQuad(eBot, clear, 0, h, w, h, w, h - bandH, 0, h - bandH);
+        // Left edge
+        c.gradQuad(eSide, clear, 0, 0, 0, h, bandW, h, bandW, 0);
+        // Right edge
+        c.gradQuad(eSide, clear, w, 0, w, h, w - bandW, h, w - bandW, 0);
+
+        // Soft corner optical blooms
+        float cornerR = Math.min(w, h) * 0.42f;
+        c.glow(0, 0, cornerR, VisualFx.fade(col1, 0.24f * env));
+        c.glow(w, 0, cornerR, VisualFx.fade(col2, 0.24f * env));
+        c.glow(0, h, cornerR, VisualFx.fade(col2, 0.24f * env));
+        c.glow(w, h, cornerR, VisualFx.fade(col1, 0.24f * env));
+
+        // Minimalist center emblem halo (compact & quick fade so it never distracts)
+        float cx = w * 0.5f, cy = h * 0.44f;
+        float popEase = VisualFx.easeOutBack(Math.min(1f, age * 3.0f));
+        float ringR = 20f + VisualFx.easeOutCubic(age) * 86f;
+        float iconFade = Math.min(1f, age * 8f) * (float) Math.pow(1f - age, 2.0) * strength;
+        c.glow(cx, cy, 44f * popEase, VisualFx.fade(colNow, 0.38f * iconFade));
+        c.ring(cx, cy, ringR, Math.max(0.8f, 2.6f * decay), VisualFx.fade(colNow, 0.65f * iconFade));
+        c.ring(cx, cy, ringR * 0.72f, Math.max(0.6f, 1.4f * decay), VisualFx.fade(0xFFFFFFFF, 0.45f * iconFade));
         c.additive(false);
 
-        c.alpha(fade * strength);
-        c.totemIcon(cx, cy, 34 * scale, color(0f), color(1f));
-        c.alpha(1);
+        if (iconFade > 0.02f) {
+            c.alpha(Math.clamp(iconFade, 0f, 1f));
+            c.totemIcon(cx, cy, 30f * Math.max(0.45f, popEase), col1, col2);
+            c.alpha(1f);
+        }
     }
 }

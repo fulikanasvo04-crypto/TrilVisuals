@@ -75,6 +75,9 @@ public final class SkyDome {
         int stars = Modules.CUSTOM_WORLD.enabled ? Modules.CUSTOM_WORLD.getInt("stars", 220) : m.getInt("stars", 180);
         float starBright = m.getFloat("starBright", 95f) / 100f;
         boolean shooting = m.getBool("shooting", true);
+        float nebula = Modules.CUSTOM_WORLD.enabled
+                ? Math.clamp(Modules.CUSTOM_WORLD.getFloat("nebula", 75f) / 100f, 0f, 1.5f)
+                : 1.0f;
         double speed = m.getFloat("speed", 1.0f);
         double time = (System.currentTimeMillis() % 10_000_000L) / 1000.0 * speed;
 
@@ -87,10 +90,10 @@ public final class SkyDome {
                     double a0 = Math.PI * 2 * s / SEGMENTS;
                     double a1 = Math.PI * 2 * (s + 1) / SEGMENTS;
                     Geo.quad(vc, pose,
-                            point(a0, e0, radius), skyColor(c, mode, a0, e0, time),
-                            point(a1, e0, radius), skyColor(c, mode, a1, e0, time),
-                            point(a1, e1, radius), skyColor(c, mode, a1, e1, time),
-                            point(a0, e1, radius), skyColor(c, mode, a0, e1, time));
+                            point(a0, e0, radius), skyColor(c, mode, a0, e0, time, nebula),
+                            point(a1, e0, radius), skyColor(c, mode, a1, e0, time, nebula),
+                            point(a1, e1, radius), skyColor(c, mode, a1, e1, time, nebula),
+                            point(a0, e1, radius), skyColor(c, mode, a0, e1, time, nebula));
                 }
             }
 
@@ -307,7 +310,7 @@ public final class SkyDome {
         }
     }
 
-    private static int skyColor(int[] c, int mode, double az, double el, double time) {
+    private static int skyColor(int[] c, int mode, double az, double el, double time, float nebula) {
         float t = (float) Math.clamp(Math.sin(el) / 0.88, 0.0, 1.0);
         int base = t < 0.42f
                 ? Geo.lerp(c[0], c[1], t / 0.42f)
@@ -323,25 +326,25 @@ public final class SkyDome {
             float milky = (float) Math.pow(Math.max(0.0, 1.0 - Math.abs(mw) * 1.65), 2.1);
             double nebA = 0.5 + 0.5 * Math.sin(az * 2.2 + time * 0.04) * Math.cos(el * 3.1 - time * 0.025);
             double nebB = 0.5 + 0.5 * Math.cos(az * 3.1 - el * 2.0 + time * 0.03);
-            base = Geo.lerp(base, 0xFF7A32C2, milky * 0.46f);
-            base = Geo.lerp(base, 0xFF1F66B5, (float) nebA * milky * 0.40f);
-            base = Geo.lerp(base, 0xFF18B0CA, (float) (nebB * milky * 0.18));
+            base = Geo.lerp(base, 0xFF7A32C2, Math.clamp(milky * 0.52f * nebula, 0f, 0.78f));
+            base = Geo.lerp(base, 0xFF1F66B5, Math.clamp((float) nebA * milky * 0.45f * nebula, 0f, 0.68f));
+            base = Geo.lerp(base, 0xFF18B0CA, Math.clamp((float) (nebB * milky * 0.22 * nebula), 0f, 0.42f));
         } else if (mode == 2 && el > -0.12 && el < 0.50) { // Neon Sunset horizon scatter
             float band = 1f - Math.abs((float) (el - 0.06)) / 0.44f;
             float sunSide = (float) Math.pow(0.5 + 0.5 * Math.cos(az - (0.35 + time * 0.004)), 1.5);
-            base = Geo.lerp(base, 0xFFFFA552, Math.clamp(band * sunSide * 0.66f, 0f, 0.66f));
-            base = Geo.lerp(base, 0xFFE03A88, Math.clamp(band * (1f - sunSide * 0.5f) * 0.28f, 0f, 0.30f));
+            base = Geo.lerp(base, 0xFFFFA552, Math.clamp(band * sunSide * 0.66f * (0.45f + 0.55f * nebula), 0f, 0.78f));
+            base = Geo.lerp(base, 0xFFE03A88, Math.clamp(band * (1f - sunSide * 0.5f) * 0.30f * nebula, 0f, 0.42f));
         } else if (mode == 3 && el > 0.05) { // Aurora ambient upper sky reflection
             float wave = (float) (0.5 + 0.5 * Math.sin(az * 3.0 + time * 0.38));
-            base = Geo.lerp(base, 0xFF0E8870, wave * (float) Math.sin(el) * 0.32f);
+            base = Geo.lerp(base, 0xFF0E8870, Math.clamp(wave * (float) Math.sin(el) * 0.36f * nebula, 0f, 0.55f));
         } else if (mode == 5 && el > -0.06 && el < 0.62) { // Sakura Dusk pastel clouds
             float glow = (float) (0.5 + 0.5 * Math.sin(az * 1.8 - el * 2.1 + time * 0.06));
             float horizonBand = (float) Math.clamp(1.0 - Math.abs(el - 0.12) / 0.50, 0.0, 1.0);
-            base = Geo.lerp(base, 0xFFFF7EB6, horizonBand * glow * 0.36f);
-            base = Geo.lerp(base, 0xFF9F5CE8, (float) (Math.sin(el) * (1.0 - glow) * 0.28));
+            base = Geo.lerp(base, 0xFFFF7EB6, Math.clamp(horizonBand * glow * 0.40f * nebula, 0f, 0.58f));
+            base = Geo.lerp(base, 0xFF9F5CE8, Math.clamp((float) (Math.sin(el) * (1.0 - glow) * 0.32 * nebula), 0f, 0.48f));
         } else if ((mode == 0 || mode == 4) && el > 0.08) { // Theme / Custom nebula sheen
             float shimmer = (float) (0.5 + 0.5 * Math.sin(az * 2.0 + el * 2.5 + time * 0.12));
-            base = Geo.lerp(base, mode == 0 ? Config.to() : c[0], shimmer * (float) Math.sin(el) * 0.22f);
+            base = Geo.lerp(base, mode == 0 ? Config.to() : c[0], Math.clamp(shimmer * (float) Math.sin(el) * 0.28f * nebula, 0f, 0.48f));
         }
         return base;
     }

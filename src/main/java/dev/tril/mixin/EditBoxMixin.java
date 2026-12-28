@@ -21,6 +21,6 @@ public abstract class EditBoxMixin {
     private String tril$hideCommand(String shown) {
         String raw = getValue();
         if (raw == null || !raw.startsWith("/")) return shown;
-        return CommandHider.mask(shown);
+        return CommandHider.maskSegment(raw, shown);
     }
 }

@@ -687,12 +687,17 @@ public final class Canvas {
 
     /** Draws the 8x8 face of a 64x64 skin. */
     public void face(int image, float x, float y, float size) {
+        face(image, x, y, size, 5f);
+    }
+
+    /** Draws the 8x8 face of a 64x64 skin with custom corner rounding. */
+    public void face(int image, float x, float y, float size, float radius) {
         try (MemoryStack s = MemoryStack.stackPush()) {
             float k = size / 8;
             for (int u : new int[]{8, 40}) { // head, then hat layer
                 NVGPaint p = nvgImagePattern(vg, x - u * k, y - 8 * k, 64 * k, 64 * k, 0, image, 1, NVGPaint.malloc(s));
                 nvgBeginPath(vg);
-                nvgRoundedRect(vg, x, y, size, size, 5);
+                nvgRoundedRect(vg, x, y, size, size, radius);
                 nvgFillPaint(vg, p);
                 nvgFill(vg);
             }
@@ -818,32 +823,142 @@ public final class Canvas {
         }
     }
 
-    /** Sleek vector Totem icon rendered natively in NanoVG (no vanilla texture). */
+    /** Detailed golden-emerald vector Totem of Undying rendered natively in NanoVG with bevels and specular highlights. */
     public void totemIcon(float cx, float cy, float size, int from, int to) {
         float u = size / 16f;
+        // Detect if caller passed a desaturated/empty or red alert palette vs normal/theme
+        int rF = (from >> 16) & 255, gF = (from >> 8) & 255, bF = from & 255;
+        boolean muted = Math.abs(rF - gF) < 18 && Math.abs(gF - bF) < 18;
+        boolean alert = !muted && rF > 200 && gF < 110 && bF < 110;
+
+        int goldTop = muted ? 0xFF9CA3AF : (alert ? 0xFFFFD0A0 : 0xFFFFF0A8);
+        int goldMid = muted ? 0xFF6B7280 : (alert ? 0xFFFF9B54 : 0xFFF5B82E);
+        int goldDeep = muted ? 0xFF4B5563 : (alert ? 0xFFB8472A : 0xFFB87414);
+        int bronze = muted ? 0xFF374151 : (alert ? 0xFF7A2622 : 0xFF7D4B0C);
+        int rim = muted ? 0x66E5E7EB : 0x99FFF8D2;
+        int eyeCore = muted ? 0xFF4B5563 : (alert ? 0xFFFF3D57 : 0xFF10F5A0);
+        int eyeGlow = muted ? 0x226B7280 : (alert ? 0x66FF2D46 : 0x7710F5A0);
+        int eyeSpec = muted ? 0x55FFFFFF : 0xEEFFFFFF;
+
         try (MemoryStack s = MemoryStack.stackPush()) {
-            NVGPaint p = nvgLinearGradient(vg, cx - size * 0.5f, cy - size * 0.5f, cx + size * 0.5f, cy + size * 0.5f,
-                    color(from, NVGColor.malloc(s)), color(to, NVGColor.malloc(s)), NVGPaint.malloc(s));
+            // Soft warm ambient halo behind the totem
+            if (!muted) {
+                glow(cx, cy, size * 0.72f, ((alert ? 0x44 : 0x30) << 24) | ((alert ? from : 0xFFD24D) & 0xFFFFFF));
+            }
+
+            // Darker bronze back-shadow layer for sculpted thickness
             nvgBeginPath(vg);
-            nvgMoveTo(vg, cx - 7 * u, cy - 1.5f * u);
-            nvgLineTo(vg, cx - 2 * u, cy - 0.5f * u);
-            nvgLineTo(vg, cx - 2 * u, cy + 2.2f * u);
-            nvgLineTo(vg, cx - 5.5f * u, cy + 1.2f * u);
+            nvgMoveTo(vg, cx - 7.3f * u, cy - 1.1f * u);
+            nvgLineTo(vg, cx - 1.9f * u, cy - 0.1f * u);
+            nvgLineTo(vg, cx - 1.9f * u, cy + 2.9f * u);
+            nvgLineTo(vg, cx - 5.5f * u, cy + 1.9f * u);
             nvgClosePath(vg);
-            nvgMoveTo(vg, cx + 7 * u, cy - 1.5f * u);
-            nvgLineTo(vg, cx + 2 * u, cy - 0.5f * u);
-            nvgLineTo(vg, cx + 2 * u, cy + 2.2f * u);
-            nvgLineTo(vg, cx + 5.5f * u, cy + 1.2f * u);
+            nvgMoveTo(vg, cx + 7.3f * u, cy - 1.1f * u);
+            nvgLineTo(vg, cx + 1.9f * u, cy - 0.1f * u);
+            nvgLineTo(vg, cx + 1.9f * u, cy + 2.9f * u);
+            nvgLineTo(vg, cx + 5.5f * u, cy + 1.9f * u);
             nvgClosePath(vg);
-            nvgRoundedRect(vg, cx - 3.6f * u, cy - 6.2f * u, 7.2f * u, 5.8f * u, 1.8f * u);
-            nvgRoundedRect(vg, cx - 2.6f * u, cy - 0.8f * u, 5.2f * u, 7.0f * u, 1.6f * u);
-            nvgFillPaint(vg, p);
+            nvgRoundedRect(vg, cx - 3.9f * u, cy - 5.8f * u, 7.8f * u, 6.2f * u, 1.9f * u);
+            nvgRoundedRect(vg, cx - 2.85f * u, cy - 0.3f * u, 5.7f * u, 7.2f * u, 1.6f * u);
+            nvgFillColor(vg, color(bronze, NVGColor.malloc(s)));
+            nvgFill(vg);
+
+            // Outstretched beveled wings (upper bright gold)
+            NVGPaint wingPaint = nvgLinearGradient(vg, cx - 7.4f * u, cy - 2f * u, cx + 7.4f * u, cy + 2.8f * u,
+                    color(goldTop, NVGColor.malloc(s)), color(goldDeep, NVGColor.malloc(s)), NVGPaint.malloc(s));
+            nvgBeginPath(vg);
+            nvgMoveTo(vg, cx - 7.2f * u, cy - 1.6f * u);
+            nvgLineTo(vg, cx - 2.0f * u, cy - 0.6f * u);
+            nvgLineTo(vg, cx - 2.0f * u, cy + 2.2f * u);
+            nvgLineTo(vg, cx - 5.6f * u, cy + 1.2f * u);
+            nvgClosePath(vg);
+            nvgMoveTo(vg, cx + 7.2f * u, cy - 1.6f * u);
+            nvgLineTo(vg, cx + 2.0f * u, cy - 0.6f * u);
+            nvgLineTo(vg, cx + 2.0f * u, cy + 2.2f * u);
+            nvgLineTo(vg, cx + 5.6f * u, cy + 1.2f * u);
+            nvgClosePath(vg);
+            nvgFillPaint(vg, wingPaint);
+            nvgFill(vg);
+
+            // Wing feather accent ridges
+            nvgBeginPath(vg);
+            nvgMoveTo(vg, cx - 6.0f * u, cy - 0.6f * u);
+            nvgLineTo(vg, cx - 2.5f * u, cy + 0.1f * u);
+            nvgMoveTo(vg, cx + 6.0f * u, cy - 0.6f * u);
+            nvgLineTo(vg, cx + 2.5f * u, cy + 0.1f * u);
+            nvgStrokeWidth(vg, Math.max(0.6f, 0.75f * u));
+            nvgStrokeColor(vg, color(bronze, NVGColor.malloc(s)));
+            nvgStroke(vg);
+
+            // Main sculpted metallic torso & head gradient
+            NVGPaint bodyPaint = nvgLinearGradient(vg, cx - 3.6f * u, cy - 6.4f * u, cx + 3.6f * u, cy + 6.4f * u,
+                    color(goldTop, NVGColor.malloc(s)), color(goldDeep, NVGColor.malloc(s)), NVGPaint.malloc(s));
+            nvgBeginPath(vg);
+            nvgRoundedRect(vg, cx - 3.7f * u, cy - 6.3f * u, 7.4f * u, 6.0f * u, 1.8f * u);
+            nvgRoundedRect(vg, cx - 2.65f * u, cy - 0.7f * u, 5.3f * u, 7.1f * u, 1.45f * u);
+            nvgFillPaint(vg, bodyPaint);
+            nvgFill(vg);
+
+            // Subtle inner raised chest plate + crossed arms groove
+            nvgBeginPath(vg);
+            nvgRoundedRect(vg, cx - 1.85f * u, cy + 0.6f * u, 3.7f * u, 2.7f * u, 0.7f * u);
+            nvgFillColor(vg, color(goldMid, NVGColor.malloc(s)));
             nvgFill(vg);
             nvgBeginPath(vg);
-            nvgCircle(vg, cx - 1.35f * u, cy - 3.2f * u, 0.9f * u);
-            nvgCircle(vg, cx + 1.35f * u, cy - 3.2f * u, 0.9f * u);
-            nvgFillColor(vg, color(0xFF10141E, NVGColor.malloc(s)));
+            nvgMoveTo(vg, cx - 1.85f * u, cy + 1.9f * u);
+            nvgLineTo(vg, cx + 1.85f * u, cy + 1.9f * u);
+            nvgStrokeWidth(vg, Math.max(0.55f, 0.7f * u));
+            nvgStrokeColor(vg, color(bronze, NVGColor.malloc(s)));
+            nvgStroke(vg);
+
+            // Nose ridge & top-edge specular sheen
+            nvgBeginPath(vg);
+            nvgRoundedRect(vg, cx - 0.65f * u, cy - 2.3f * u, 1.3f * u, 1.9f * u, 0.4f * u);
+            nvgFillColor(vg, color(goldDeep, NVGColor.malloc(s)));
             nvgFill(vg);
+            nvgBeginPath(vg);
+            nvgMoveTo(vg, cx - 2.6f * u, cy - 5.6f * u);
+            nvgLineTo(vg, cx + 2.6f * u, cy - 5.6f * u);
+            nvgStrokeWidth(vg, Math.max(0.6f, 0.85f * u));
+            nvgStrokeColor(vg, color(rim, NVGColor.malloc(s)));
+            nvgLineCap(vg, NVG_ROUND);
+            nvgStroke(vg);
+
+            // Dark recessed eye sockets + glowing emerald eyes + crisp specular dots
+            float exL = cx - 1.5f * u, exR = cx + 1.5f * u, ey = cy - 3.3f * u;
+            nvgBeginPath(vg);
+            nvgCircle(vg, exL, ey, 1.25f * u);
+            nvgCircle(vg, exR, ey, 1.25f * u);
+            nvgFillColor(vg, color(0xFF1A1610, NVGColor.malloc(s)));
+            nvgFill(vg);
+
+            if (!muted) {
+                glow(exL, ey, 2.3f * u, eyeGlow);
+                glow(exR, ey, 2.3f * u, eyeGlow);
+            }
+            nvgBeginPath(vg);
+            nvgCircle(vg, exL, ey, 0.88f * u);
+            nvgCircle(vg, exR, ey, 0.88f * u);
+            nvgFillColor(vg, color(eyeCore, NVGColor.malloc(s)));
+            nvgFill(vg);
+
+            nvgBeginPath(vg);
+            nvgCircle(vg, exL - 0.28f * u, ey - 0.28f * u, 0.30f * u);
+            nvgCircle(vg, exR - 0.28f * u, ey - 0.28f * u, 0.30f * u);
+            nvgFillColor(vg, color(eyeSpec, NVGColor.malloc(s)));
+            nvgFill(vg);
+
+            // Tiny lower emerald chest gem accent
+            if (!muted) {
+                nvgBeginPath(vg);
+                nvgMoveTo(vg, cx, cy + 4.1f * u);
+                nvgLineTo(vg, cx + 0.72f * u, cy + 4.85f * u);
+                nvgLineTo(vg, cx, cy + 5.6f * u);
+                nvgLineTo(vg, cx - 0.72f * u, cy + 4.85f * u);
+                nvgClosePath(vg);
+                nvgFillColor(vg, color(eyeCore, NVGColor.malloc(s)));
+                nvgFill(vg);
+            }
         }
     }
 }

@@ -254,6 +254,8 @@ public final class Hud {
         if (tMode == 1) { targetCircle(c, mc, t, hp, show, dt, editable); return; }
         if (tMode == 2) { targetGlass(c, mc, t, hp, hpLag, show, dt, editable); return; }
         if (tMode == 3) { targetNeon(c, mc, t, hp, hpLag, show, dt, editable); return; }
+        if (tMode == 4) { targetCompactCard(c, mc, t, hp, hpLag, show, dt, editable); return; }
+        if (tMode == 5) { targetModernGlass(c, mc, t, hp, hpLag, show, dt, editable); return; }
         TargetItems.resetLayout();
 
         float k = Modules.TARGET_HUD.v() / 100f;
@@ -619,42 +621,278 @@ public final class Hud {
         TargetItems.stamp(c, t, x, y, k, show);
     }
 
-    /** Modern NanoVG totem counter above the hotbar (no vanilla textures). */
+    /**
+     * Style 5 (Compact Card): compact dark translucent rounded card with rounded player head on the left,
+     * white Montserrat nickname, "HP: 20.0" readout, spring-animated rounded health bar at the bottom,
+     * and real armor + hand item icons in a single row directly ABOVE the card's upper-left edge.
+     */
+    private static void targetCompactCard(Canvas c, Minecraft mc, LivingEntity t, float hp, float hpLag, float show, float dt, boolean editable) {
+        float w = 156, h = 50;
+        float k = Modules.TARGET_HUD.v() / 100f;
+        float[] p = place(c, Modules.TARGET_HUD.name, c.width / 2 + 24, c.height / 2 + 20, w * k, h * k, dt, editable);
+        float x = Math.round(p[0]);
+        // Keep room above the card so the external item row never clips off the top screen edge
+        float y = Math.round(Math.max(23f * k, p[1]));
+
+        // Single row of real armor + hand items positioned outside, directly above the upper-left corner
+        TargetItems.layout(1f, -21f, 17f, 3f, 5f, 4.5f, 0xCC0D1018);
+
+        c.push(x, y, k);
+        c.alpha(show);
+
+        // Compact dark translucent rounded card
+        c.rect(0, 1.5f, w, h, 10f, 0x45000000);
+        c.rect(0, 0, w, h, 10f, 0xD20E1119);
+        c.roundedOutline(0, 0, w, h, 10f, 0.9f, 0x24FFFFFF);
+
+        float hurt = Game.hurt(t);
+        if (hurt > 0.04f) {
+            c.glow(25f, h * 0.5f, 26f, ((int) (130 * hurt) << 24) | 0xFF2840);
+        }
+
+        // Left rounded square player head
+        float headX = 7f, headY = 7f, headS = 36f, headR = 7.5f;
+        c.rect(headX, headY, headS, headS, headR, 0xFF1A1E2B);
+        String name = t.getName().getString();
+        String shownName = NameProtect.apply(name);
+        int img = face(c, mc, t);
+        if (img != 0) {
+            c.face(img, headX, headY, headS, headR);
+        } else {
+            c.gradient(headX, headY, headS, headS, headR, Config.from(), Config.to());
+            c.centered(shownName.substring(0, Math.min(1, shownName.length())),
+                    headX + headS * 0.5f, headY + headS * 0.5f + 1f, 15f, true, 0xFFFFFFFF);
+        }
+        if (hurt > 0.04f) {
+            c.rect(headX, headY, headS, headS, headR, ((int) (125 * hurt) << 24) | 0xFF2030);
+        }
+        c.roundedOutline(headX, headY, headS, headS, headR, 0.85f, 0x2EFFFFFF);
+
+        // Right side: white Montserrat nickname on top, "HP: 20.0" below, spring HP bar at the bottom
+        float textX = headX + headS + 9f;
+        float textMaxW = w - textX - 9f;
+        boolean friend = t instanceof Player && Config.data.friends.contains(name);
+        String cut = shownName;
+        while (!cut.isEmpty() && c.textWidth(cut, 10.8f, true) > textMaxW) {
+            cut = cut.substring(0, cut.length() - 1);
+        }
+        c.text(cut, textX, 14.5f, 10.8f, true, friend ? 0xFF7DD3FC : 0xFFFFFFFF);
+
+        float abs = t.getAbsorptionAmount();
+        String hpLabel = Text.t("HP: ", "HP: ");
+        String hpNum = String.format(Locale.ROOT, "%.1f", t.getHealth());
+        c.text(hpLabel, textX, 27.5f, 8.8f, false, 0xFFB0B8C7);
+        float labelW = c.textWidth(hpLabel, 8.8f, false);
+        c.text(hpNum, textX + labelW, 27.5f, 9.0f, true, 0xFFFFFFFF);
+        if (abs > 0.05f) {
+            float numW = c.textWidth(hpNum, 9.0f, true);
+            c.text(String.format(Locale.ROOT, " +%.1f", abs), textX + labelW + numW, 27.5f, 8.5f, true, 0xFFFFD84A);
+        }
+
+        // Bottom rounded spring-animated health bar with subtle damage trail
+        float barX = textX, barY = 37f, barW = textMaxW, barH = 5.5f, barR = barH * 0.5f;
+        c.rect(barX, barY, barW, barH, barR, 0x2EFFFFFF);
+        if (hpLag > hp + 0.005f) {
+            c.rect(barX, barY, Math.max(barH, barW * hpLag), barH, barR, 0x70FFFFFF);
+        }
+        if (hp > 0.005f) {
+            c.gradient(barX, barY, Math.max(barH, barW * hp), barH, barR, Config.from(), Config.to());
+        }
+        if (abs > 0.05f) {
+            c.rect(barX, barY, Math.min(barW, barW * abs / t.getMaxHealth()), 2f, 1f, 0xFFFFD84A);
+        }
+
+        // Backing tiles for equipped armor/hand icons above the top-left corner
+        TargetItems.slotsPresent(c, t);
+        c.alpha(1);
+        c.pop();
+        TargetItems.stamp(c, t, x, y, k, show);
+    }
+
+    /**
+     * Style 6 (Modern Glass+): blurred frosted glass card (via Blur.java), soft breathing neon border & halo,
+     * gradient Montserrat nickname & HP readout, spring-animated glowing HP bar, and real armor/hand icons.
+     */
+    private static void targetModernGlass(Canvas c, Minecraft mc, LivingEntity t, float hp, float hpLag, float show, float dt, boolean editable) {
+        float w = 198, h = 80;
+        float k = Modules.TARGET_HUD.v() / 100f;
+        float[] p = place(c, Modules.TARGET_HUD.name, c.width / 2 + 24, c.height / 2 + 20, w * k, h * k, dt, editable);
+        float x = Math.round(p[0]), y = Math.round(p[1]);
+        TargetItems.layout(10, 52, 19, 4, 8, 5.5f, 0xA8131826);
+
+        int c1 = Config.from();
+        int c2 = Config.to();
+        double pulse = 0.60 + 0.40 * Math.sin(System.currentTimeMillis() / 420.0);
+        int softGlow = ((int) (46 + 28 * pulse) << 24) | (c2 & 0xFFFFFF);
+        int borderFrom = ((int) (175 + 45 * pulse) << 24) | (c1 & 0xFFFFFF);
+        int borderTo = ((int) (165 + 45 * pulse) << 24) | (c2 & 0xFFFFFF);
+
+        c.push(x, y, k);
+        c.alpha(show);
+
+        // Soft ambient neon bloom behind the frosted glass card
+        c.glow(w * 0.22f, h * 0.46f, 44f, ((int) (34 * pulse) << 24) | (c1 & 0xFFFFFF));
+        c.glow(w * 0.80f, h * 0.54f, 42f, ((int) (34 * pulse) << 24) | (c2 & 0xFFFFFF));
+
+        // Real Gaussian-blurred glass surface + soft neon gradient outline
+        c.glassPanel(0, 0, w, h, 13f, 0x9C0F131E, borderFrom, borderTo);
+        c.gradient(14, 1f, w - 28, 1.2f, 0.6f, 0x55FFFFFF, 0x06FFFFFF);
+        c.gradientBorder(0.75f, 0.75f, w - 1.5f, h - 1.5f, 12.25f, 1.15f, borderFrom, borderTo);
+
+        float hurt = Game.hurt(t);
+        if (hurt > 0.04f) {
+            c.glow(29f, 27f, 28f, ((int) (140 * hurt) << 24) | 0xFF2848);
+        }
+
+        // Player head inside a rounded neon frame
+        float headX = 10f, headY = 9f, headS = 36f, headR = 9f;
+        c.gradient(headX - 1.5f, headY - 1.5f, headS + 3f, headS + 3f, headR + 1.2f, c1, c2);
+        String name = t.getName().getString();
+        String shownName = NameProtect.apply(name);
+        int img = face(c, mc, t);
+        if (img != 0) {
+            c.face(img, headX, headY, headS, headR);
+        } else {
+            c.rect(headX, headY, headS, headS, headR, 0xFF171B27);
+            c.centered(shownName.substring(0, Math.min(1, shownName.length())),
+                    headX + headS * 0.5f, headY + headS * 0.5f + 1f, 15f, true, 0xFFFFFFFF);
+        }
+        if (hurt > 0.04f) {
+            c.rect(headX, headY, headS, headS, headR, ((int) (120 * hurt) << 24) | 0xFF2030);
+        }
+
+        // Top-right frosted distance pill
+        String dist = String.format(Locale.ROOT, "%.1f%s", mc.player.distanceTo(t), Config.data.english ? "m" : "м");
+        float dw = c.textWidth(dist, 8.2f, true) + 10f;
+        c.rect(w - 10f - dw, 10f, dw, 13.5f, 6.75f, 0x26FFFFFF);
+        c.centered(dist, w - 10f - dw * 0.5f, 17f, 8.2f, true, 0xFFE6EDF7);
+
+        // Gradient Montserrat nickname
+        boolean friend = t instanceof Player && Config.data.friends.contains(name);
+        float textX = 55f;
+        String cut = shownName;
+        while (!cut.isEmpty() && c.textWidth(cut, 11.4f, true) > w - textX - 16f - dw) {
+            cut = cut.substring(0, cut.length() - 1);
+        }
+        if (friend) {
+            c.glowText(cut, textX, 16.5f, 11.4f, true, 0xFF7DD3FC, 0x6638BDF8, 3.8f);
+        } else {
+            c.glowGradientText(cut, textX, 16.5f, 11.4f, true, 0xFFFFFFFF, c2, softGlow, 3.6f);
+        }
+
+        // Gradient HP readout + percentage
+        float abs = t.getAbsorptionAmount();
+        String hpText = String.format(Locale.ROOT, "%.1f HP", t.getHealth());
+        c.gradientText(hpText, textX, 29.5f, 9.6f, true, c1, c2);
+        if (abs > 0.05f) {
+            float hpW = c.textWidth(hpText, 9.6f, true);
+            c.text(String.format(Locale.ROOT, " +%.1f", abs), textX + hpW, 29.5f, 8.8f, true, 0xFFFFD84A);
+        }
+        String pct = Math.round(hp * 100f) + "%";
+        float pw = c.textWidth(pct, 8.8f, true);
+        c.text(pct, w - 10f - pw, 29.5f, 8.8f, true, 0xFFD0DBE9);
+
+        // Smooth spring health indicator with lag ghost trail & glowing tip
+        float barX = textX, barY = 39f, barW = w - textX - 10f, barH = 6f, barR = 3f;
+        c.rect(barX, barY, barW, barH, barR, 0x30FFFFFF);
+        if (hpLag > hp + 0.005f) {
+            c.rect(barX, barY, Math.max(barH, barW * hpLag), barH, barR, 0x7AFFFFFF);
+        }
+        if (hp > 0.005f) {
+            float fillW = Math.max(barH, barW * hp);
+            c.gradient(barX, barY, fillW, barH, barR, c1, c2);
+            c.glow(barX + fillW, barY + barH * 0.5f, 8f, softGlow);
+            c.rect(barX + fillW - 1.8f, barY - 0.6f, 3.6f, barH + 1.2f, 1.8f, 0xFFFFFFFF);
+        }
+        if (abs > 0.05f) {
+            c.rect(barX, barY, Math.min(barW, barW * abs / t.getMaxHealth()), 2f, 1f, 0xFFFFD84A);
+        }
+
+        TargetItems.slots(c);
+        c.alpha(1);
+        c.pop();
+        TargetItems.stamp(c, t, x, y, k, show);
+    }
+
+    /** Modern frosted-glass NanoVG totem counter widget with detailed golden-emerald vector icon. */
     private static void totemBar(Canvas c, Minecraft mc, float dt, boolean editable) {
         var m = Modules.TOTEM_BAR;
         int count = Game.count(mc, Items.TOTEM_OF_UNDYING);
         if (count == 0 && m.getBool("hideZero", false) && !editable) return;
         if (lastTotemCount != -1 && lastTotemCount != count) {
-            totemBounce.value = count < lastTotemCount ? 1.30f : 1.18f;
+            totemBounce.value = count < lastTotemCount ? 1.32f : 1.20f;
         }
         lastTotemCount = count;
         totemBounce.target = 1f;
-        float bounce = totemBounce.update(dt, 14);
+        float bounce = totemBounce.update(dt, 14f);
 
-        boolean low = count == 1 && m.getBool("pulse", true);
         boolean empty = count == 0;
-        double wave = 0.5 + 0.5 * Math.sin(System.currentTimeMillis() / 160.0);
+        boolean low = count == 1 && m.getBool("pulse", true);
+        double wave = 0.5 + 0.5 * Math.sin(System.currentTimeMillis() / (empty ? 320.0 : 170.0));
 
-        String label = Integer.toString(count);
-        float w = 58 + c.textWidth(label, 12.5f, true), h = 26;
+        String caption = Text.t("ТОТЕМЫ", "TOTEMS");
+        String numStr = Integer.toString(count);
+        float numW = c.textWidth(numStr, 14f, true);
+        float capW = c.textWidth(caption, 6.8f, true);
+        float textBlockW = Math.max(numW + 10f, capW + 4f);
+        float w = 38f + textBlockW + 14f;
+        float h = 34f;
         float k = m.v() / 100f;
         float guiPx = (float) mc.getWindow().getGuiScale() / Overlay.scale();
-        float defaultY = c.height - 56 * guiPx - h * k;
-        float[] p = place(c, m.name, (c.width - w * k) * 0.5f, Math.max(12, defaultY), w * k, h * k, dt, editable);
+        float defaultY = c.height - 56f * guiPx - h * k;
+        float[] p = place(c, m.name, (c.width - w * k) * 0.5f, Math.max(12f, defaultY), w * k, h * k, dt, editable);
 
-        int c1 = empty ? 0xFF6B7280 : (low ? 0xFFFF3B4E : Config.from());
-        int c2 = empty ? 0xFF374151 : (low ? 0xFFFF8F40 : Config.to());
+        int c1 = empty ? 0xFFFF334B : (low ? 0xFFFF3B4E : Config.from());
+        int c2 = empty ? 0xFF991B2C : (low ? 0xFFFF9A3D : Config.to());
+        int bgFill = empty ? 0xD2180C11 : 0xCC0D1119;
 
-        c.push(p[0] + w * k * 0.5f, p[1] + h * k * 0.5f, k * bounce);
+        c.push(p[0] + w * k * 0.5f, p[1] + h * k * 0.5f, k);
         float ox = -w * 0.5f, oy = -h * 0.5f;
-        if (low) c.glow(0, 0, 26 + (float) (8 * wave), ((int) (70 + 60 * wave) << 24) | 0xFF2D40);
-        c.glassPanel(ox, oy, w, h, 13, 0xCC0F1219, c1, c2);
-        c.gradientBorder(ox, oy, w, h, 13, 1.1f, c1, c2);
-        c.totemIcon(ox + 16, 0, 14, c1, c2);
-        c.rect(ox + 28, oy + 6, 1, h - 12, 0, 0x2FFFFFFF);
-        c.glowText("×" + label, ox + 34, 0.5f, 12f, true,
-                empty ? Canvas.MUTED : 0xFFFFFFFF,
-                ((int) (empty ? 0 : 120) << 24) | (c2 & 0xFFFFFF), 4f);
+
+        // Soft ambient outer alert glow when empty (0) or dangerously low (1)
+        if (empty) {
+            c.glow(0, 0, w * 0.62f + (float) (6 * wave), ((int) (46 + 34 * wave) << 24) | 0xFF2B42);
+        } else if (low) {
+            c.glow(0, 0, w * 0.64f + (float) (9 * wave), ((int) (68 + 52 * wave) << 24) | 0xFF3347);
+        } else {
+            c.glow(0, 0, w * 0.55f, (0x24 << 24) | (c1 & 0xFFFFFF));
+        }
+
+        // Frosted blurred glass card + crisp thin theme gradient border + subtle top specular inner highlight
+        c.glassPanel(ox, oy, w, h, 10.5f, bgFill, c1, c2);
+        c.gradientBorder(ox, oy, w, h, 10.5f, 1.1f, c1, c2);
+        c.rect(ox + 10f, oy + 1f, w - 20f, 1f, 0.5f, empty ? 0x35FF6B7A : 0x38FFFFFF);
+
+        // Left icon socket with soft radial inner glow and detailed golden-emerald vector totem
+        float sockX = ox + 5f, sockY = oy + 5f, sockS = 24f;
+        c.rect(sockX, sockY, sockS, sockS, 7.5f, empty ? 0x44FF2D46 : 0x26FFFFFF);
+        c.roundedOutline(sockX, sockY, sockS, sockS, 7.5f, 0.75f, empty ? 0x55FF4D63 : 0x2DFFFFFF);
+        c.glow(sockX + sockS * 0.5f, sockY + sockS * 0.5f, 14f,
+                ((empty ? 0x44 : 0x36) << 24) | ((empty ? 0xFF2D46 : 0xFFD452) & 0xFFFFFF));
+        c.push(sockX + sockS * 0.5f, sockY + sockS * 0.5f, 0.94f + (bounce - 1f) * 0.45f);
+        c.totemIcon(0, 0, 17f, empty ? 0xFFFF4255 : c1, empty ? 0xFF991B2C : c2);
+        c.pop();
+
+        // Right column: small tracking header + spring-pulsed numeric count
+        float tx = sockX + sockS + 8.5f;
+        c.text(caption, tx, oy + 9.8f, 6.5f, true, empty ? 0xCCFF8FA0 : 0x99CBD5E1);
+
+        c.push(tx + numW * 0.5f, oy + 20.5f, bounce);
+        int textCol = empty ? 0xFFFF8898 : 0xFFFFFFFF;
+        int glowCol = empty ? (0x99FF2B42) : ((0xAA << 24) | (c2 & 0xFFFFFF));
+        c.glowText(numStr, -numW * 0.5f, 0f, 14f, true, textCol, glowCol, 4.5f);
+        c.pop();
+
+        // Minimalist bottom stock bar (fills up to 6 totems)
+        float barX = tx, barY = oy + h - 5.2f, barW = w - (tx - ox) - 8f, barH = 2.0f;
+        c.rect(barX, barY, barW, barH, 1f, 0x26FFFFFF);
+        if (!empty) {
+            float frac = Math.clamp(count / 6f, 0.14f, 1f);
+            c.gradient(barX, barY, Math.max(barH, barW * frac), barH, 1f, c1, c2);
+        } else {
+            c.rect(barX, barY, barW * (0.28f + 0.16f * (float) wave), barH, 1f, 0x88FF334B);
+        }
+
         c.pop();
     }
 }

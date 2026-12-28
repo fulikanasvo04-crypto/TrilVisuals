@@ -118,8 +118,8 @@ public final class Modules {
             .toggle("ip", "IP сервера", "Server IP", false);
     public static final Module TARGET_HUD = hud("TargetHUD", "Информация о цели", "Target information")
             .mode("mode", "Режим", "Mode", 0,
-                    new String[]{"Обычный", "Круглый", "Стекло", "Неон"},
-                    new String[]{"Default", "Circle", "Modern Glass", "Neon Minimal"});
+                    new String[]{"Обычный", "Круглый", "Стекло", "Неон", "Compact Card", "Modern Glass+"},
+                    new String[]{"Default", "Circle", "Modern Glass", "Neon Minimal", "Compact Card", "Modern Glass+"});
     public static final Module CRYSTAL_EFFECT = crystalEffect();
     public static final Module CUSTOM_ENCHANT = customEnchant();
     public static final Module CUSTOM_HIT_COLOR = customHitColor();
@@ -161,13 +161,23 @@ public final class Modules {
     private static Module handShaders() {
         Module m = add("Visuals", "HandShaders", false, "Неоновый шейдер, контур и блики на руках от первого лица", "Neon shader, rim glow and sparkles for first-person hands")
                 .mode("mode", "Режим", "Mode", 0,
-                        new String[]{"Тема", "Перелив", "Пульс", "Неон-контур", "Звёздный", "Кастом", "Сияние", "Голограмма"},
-                        new String[]{"Theme", "Chroma", "Pulse", "Neon Rim", "Starlight", "Custom", "Aurora", "Hologram"})
+                        new String[]{"Тема", "Перелив", "Пульс", "Неон-контур", "Звёздный", "Кастом", "Сияние", "Голограмма",
+                                "Nothing", "Заливка", "Шейдер", "Зеркало", "Шейдер + Зеркало"},
+                        new String[]{"Theme", "Chroma", "Pulse", "Neon Rim", "Starlight", "Custom", "Aurora", "Hologram",
+                                "Nothing", "Fill", "Shader", "Mirror", "Shader + Mirror"})
                 .slider("speed", "Скорость", "Speed", 1.5f, 0.2f, 5f, 0.1f)
                 .slider("glow", "Сила свечения", "Glow strength", 85, 0, 150, 5)
                 .slider("alpha", "Прозрачность %", "Opacity %", 65, 15, 100, 1)
+                .toggle("autoTheme", "Авто цвет под тему", "Auto theme color", true)
+                .toggle("autoItem", "Авто цвет под предмет", "Auto item color", false)
+                .toggle("glowEnabled", "Глов", "Glow", true)
+                .toggle("outline", "Обводка", "Outline", false)
+                .slider("outlineWidth", "Толщина обводки", "Outline width", 2.0f, 1.0f, 5.0f, 0.1f)
                 .slider("r", "R", "R", 255, 0, 255, 1).slider("g", "G", "G", 90, 0, 255, 1).slider("b", "B", "B", 180, 0, 255, 1);
-        for (String id : new String[]{"r", "g", "b"}) m.get(id).visible = () -> m.get("mode").index() == 5;
+        m.get("outlineWidth").visible = () -> m.get("outline").on();
+        for (String id : new String[]{"r", "g", "b"}) {
+            m.get(id).visible = () -> m.get("mode").index() == 5 || (!m.get("autoTheme").on() && !m.get("autoItem").on());
+        }
         return m;
     }
 
@@ -281,9 +291,11 @@ public final class Modules {
         Module m = add("Visuals", "TargetESP", true, "Подсветка текущей цели", "Highlights current target")
                 .mode("mode", "Режим", "Mode", 0,
                         new String[]{"Кольцо", "Души", "Ромб", "Цепи", "Молнии", "Атом", "Спираль", "Руны", "Куб",
-                                "Крылья", "Корона", "Сакура", "Призраки", "Портал", "Созвездие"},
+                                "Крылья", "Корона", "Сакура", "Призраки", "Портал", "Созвездие",
+                                "Вихрь", "Сферы", "Прицел"},
                         new String[]{"Ring", "Souls", "Diamond", "Chains", "Lightning", "Atom", "Helix", "Sigil", "Box",
-                                "Wings", "Crown", "Sakura", "Ghosts", "Portal", "Constellation"})
+                                "Wings", "Crown", "Sakura", "Ghosts", "Portal", "Constellation",
+                                "Vortex", "Orbitals", "Reticle"})
                 .slider("speed", "Скорость", "Speed", 1.5f, 0, 5, 0.1f)
                 .slider("size", "Размер %", "Size %", 100, 30, 200, 1)
                 .mode("color", "Цвет", "Color", 0, new String[]{"Тема", "Кастом", "Перелив"}, new String[]{"Theme", "Custom", "Chroma"})
