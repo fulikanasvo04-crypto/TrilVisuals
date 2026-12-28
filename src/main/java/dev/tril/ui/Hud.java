@@ -20,6 +20,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.lwjgl.glfw.GLFW;
 
 import java.io.IOException;
@@ -41,7 +42,8 @@ public final class Hud {
     private static final ArrayDeque<Long> leftClicks = new ArrayDeque<>(), rightClicks = new ArrayDeque<>();
     private static String dragging;
     private static float grabX, grabY;
-    private static final Spring health = new Spring(1), targetShow = new Spring(0);
+    private static final Spring health = new Spring(1), healthTrail = new Spring(1), targetShow = new Spring(0), totemBounce = new Spring(1);
+    private static int lastTotemCount = -1;
     private static LivingEntity shownTarget;
     private static final Map<Integer, Integer> faces = new HashMap<>();
     private static final ArrayDeque<Toast> toasts = new ArrayDeque<>();
@@ -77,6 +79,8 @@ public final class Hud {
         if (Modules.BINDS.enabled) binds(c, mc, dt, editable);
         if (Modules.ARMOR.enabled) ArmorHud.draw(c, mc, dt, editable);
         if (Modules.INFO.enabled) info(c, mc, dt, editable);
+        if (Modules.TOTEM_BAR.enabled) totemBar(c, mc, dt, editable);
+        if (Modules.COOLDOWN_TIMER.enabled && inGame) CooldownHud.drawHotbar(c, mc);
         ScreenUtils.drawFront(c, mc, dt, editable, inGame);
         if (Modules.NOTIFY.enabled) toasts(c, dt, editable);
     }
@@ -243,10 +247,14 @@ public final class Hud {
         health.target = Math.clamp(t.getHealth() / t.getMaxHealth(), 0, 1);
         float hp = health.update(dt, 10);
 
-        if (Modules.TARGET_HUD.get("mode").index() == 1) {
-            targetCircle(c, mc, t, hp, show, dt, editable);
-            return;
-        }
+        healthTrail.target = Math.max(hp, Math.min(healthTrail.target, 1f));
+        if (healthTrail.value < hp) healthTrail.value = hp;
+        float hpLag = healthTrail.update(dt, 3.2f);
+        int tMode = Modules.TARGET_HUD.get("mode").index();
+        if (tMode == 1) { targetCircle(c, mc, t, hp, show, dt, editable); return; }
+        if (tMode == 2) { targetGlass(c, mc, t, hp, hpLag, show, dt, editable); return; }
+        if (tMode == 3) { targetNeon(c, mc, t, hp, hpLag, show, dt, editable); return; }
+        TargetItems.resetLayout();
 
         float k = Modules.TARGET_HUD.v() / 100f;
         float[] p = place(c, Modules.TARGET_HUD.name, c.width / 2 + 24, c.height / 2 + 20, TargetItems.WIDTH * k, TargetItems.HEIGHT * k, dt, editable);
@@ -492,5 +500,161 @@ public final class Hud {
         c.gradient(x, y, size, size, 11, Config.from(), Config.to());
         c.alpha(1);
         c.centered(label, x + size / 2, y + size / 2 + 0.5f, font, true, Canvas.TEXT);
+    }
+
+    /** Style 3 (Modern Glass): blurred glass panel, spring HP + ghost trail, real armor icons. */
+    private static void targetGlass(Canvas c, Minecraft mc, LivingEntity t, float hp, float hpLag, float show, float dt, boolean editable) {
+        float w = 198, h = 82;
+        float k = Modules.TARGET_HUD.v() / 100f;
+        float[] p = place(c, Modules.TARGET_HUD.name, c.width / 2 + 24, c.height / 2 + 20, w * k, h * k, dt, editable);
+        float x = Math.round(p[0]), y = Math.round(p[1]);
+        TargetItems.layout(10, 54, 20, 4, 8, 6, 0xCC181B24);
+
+        c.push(x, y, k);
+        c.alpha(show);
+        c.glassPanel(0, 0, w, h, 14, 0xB811141C, 0x45FFFFFF, 0x16FFFFFF);
+        c.gradient(12, 1, w - 24, 1.5f, 1, 0x40FFFFFF, 0x05FFFFFF);
+
+        float hurt = Game.hurt(t);
+        if (hurt > 0.04f) c.glow(30, 28, 30, ((int) (130 * hurt) << 24) | 0xFF2848);
+
+        c.gradient(9, 9, 38, 38, 12, Config.from(), Config.to());
+        String name = t.getName().getString();
+        String shownName = NameProtect.apply(name);
+        int img = face(c, mc, t);
+        if (img != 0) c.face(img, 10.5f, 10.5f, 35);
+        else c.centered(shownName.substring(0, Math.min(1, shownName.length())), 28, 28, 16, true, Config.onAccent());
+        if (hurt > 0.04f) c.rect(9, 9, 38, 38, 12, ((int) (110 * hurt) << 24) | 0xFF2030);
+
+        boolean friend = t instanceof Player && Config.data.friends.contains(name);
+        String dist = String.format(Locale.ROOT, "%.1f%s", mc.player.distanceTo(t), Config.data.english ? "m" : "м");
+        float dw = c.textWidth(dist, 9, false) + 10;
+        c.rect(w - 10 - dw, 10, dw, 14, 7, 0x26FFFFFF);
+        c.centered(dist, w - 10 - dw / 2, 17.5f, 9, true, 0xFFD9E2EC);
+
+        String cut = shownName;
+        while (!cut.isEmpty() && c.textWidth(cut, 11.5f, true) > w - 68 - dw) cut = cut.substring(0, cut.length() - 1);
+        c.text(cut, 54, 17, 11.5f, true, friend ? 0xFF38BDF8 : 0xFFF8FAFC);
+
+        float abs = t.getAbsorptionAmount();
+        String hpText = String.format(Locale.ROOT, "%.1f", t.getHealth());
+        c.text(hpText, 54, 30.5f, 10, true, Config.accent());
+        float hpW = c.textWidth(hpText, 10, true);
+        c.text("HP", 57 + hpW, 30.5f, 8.5f, true, Canvas.MUTED);
+        if (abs > 0.05f) {
+            c.text(String.format(Locale.ROOT, "+%.1f", abs), 76 + hpW, 30.5f, 9.5f, true, 0xFFFFD84A);
+        }
+
+        float barX = 54, barY = 39.5f, barW = w - 64, barH = 6.5f;
+        c.rect(barX, barY, barW, barH, 3.25f, 0x35FFFFFF);
+        if (hpLag > hp + 0.005f) c.rect(barX, barY, Math.max(barH, barW * hpLag), barH, 3.25f, 0x80FFFFFF);
+        if (hp > 0.005f) c.gradient(barX, barY, Math.max(barH, barW * hp), barH, 3.25f, Config.from(), Config.to());
+        if (abs > 0.05f) c.rect(barX, barY, Math.min(barW, barW * abs / t.getMaxHealth()), 2.2f, 1.1f, 0xFFFFD84A);
+
+        TargetItems.slots(c);
+        c.roundedOutline(0, 0, w, h, 14, 1f, 0x38FFFFFF);
+        c.alpha(1);
+        c.pop();
+        TargetItems.stamp(c, t, x, y, k, show);
+    }
+
+    /** Style 4 (Neon / Minimal): soft neon glow, gradient text, glowing progress bar, real armor icons. */
+    private static void targetNeon(Canvas c, Minecraft mc, LivingEntity t, float hp, float hpLag, float show, float dt, boolean editable) {
+        float w = 186, h = 76;
+        float k = Modules.TARGET_HUD.v() / 100f;
+        float[] p = place(c, Modules.TARGET_HUD.name, c.width / 2 + 24, c.height / 2 + 20, w * k, h * k, dt, editable);
+        float x = Math.round(p[0]), y = Math.round(p[1]);
+        TargetItems.layout(12, 49, 18, 4, 8, 5, 0xD80A0C12);
+
+        double pulse = 0.55 + 0.45 * Math.sin(System.currentTimeMillis() / 360.0);
+        int c1 = Config.from(), c2 = Config.to();
+        int neonGlow = ((int) (65 + 45 * pulse) << 24) | (c2 & 0xFFFFFF);
+
+        c.push(x, y, k);
+        c.alpha(show);
+        c.glow(w * 0.25f, h * 0.5f, 44, ((int) (40 * pulse) << 24) | (c1 & 0xFFFFFF));
+        c.glow(w * 0.78f, h * 0.5f, 42, ((int) (40 * pulse) << 24) | (c2 & 0xFFFFFF));
+        c.glassPanel(0, 0, w, h, 10, 0xE60A0B10, c1, c2);
+        c.gradientBorder(0, 0, w, h, 10, 1.35f, c1, c2);
+        c.gradient(4, 10, 2.5f, h - 20, 1.25f, c1, c2);
+
+        float hurt = Game.hurt(t);
+        String name = t.getName().getString();
+        String shownName = NameProtect.apply(name);
+        boolean friend = t instanceof Player && Config.data.friends.contains(name);
+
+        int img = face(c, mc, t);
+        if (img != 0) c.faceCircle(img, 28, 25, 13.5f);
+        else {
+            c.rect(14.5f, 11.5f, 27, 27, 13.5f, c1);
+            c.centered(shownName.substring(0, Math.min(1, shownName.length())), 28, 25.5f, 13, true, Config.onAccent());
+        }
+        c.ring(28, 25, 15, 1.5f, hurt > 0.05f ? (((int) (220 * hurt) << 24) | 0xFF2848) : (0xCC000000 | (c2 & 0xFFFFFF)));
+
+        String cut = shownName;
+        String pct = Math.round(hp * 100) + "%";
+        float pw = c.textWidth(pct, 10.5f, true);
+        while (!cut.isEmpty() && c.textWidth(cut, 11.5f, true) > w - 62 - pw) cut = cut.substring(0, cut.length() - 1);
+        if (friend) c.glowText(cut, 48, 17, 11.5f, true, 0xFF7DD3FC, 0x6638BDF8, 4f);
+        else c.glowGradientText(cut, 48, 17, 11.5f, true, c1, c2, neonGlow, 4.5f);
+
+        c.gradientText(pct, w - 12 - pw, 17, 10.5f, true, c2, 0xFFFFFFFF);
+
+        String hpInfo = String.format(Locale.ROOT, "%.1f / %.0f HP", t.getHealth() + t.getAbsorptionAmount(), t.getMaxHealth());
+        c.text(hpInfo, 48, 29, 8.8f, false, 0xFFB8C0CC);
+
+        float bx = 48, by = 37, bw = w - 60, bh = 4f;
+        c.rect(bx, by, bw, bh, 2, 0xFF1A1E2B);
+        if (hpLag > hp + 0.005f) c.rect(bx, by, Math.max(bh, bw * hpLag), bh, 2, 0x66FFFFFF);
+        float fillW = Math.max(bh, bw * hp);
+        if (hp > 0.005f) {
+            c.gradient(bx, by, fillW, bh, 2, c1, c2);
+            c.glow(bx + fillW, by + bh * 0.5f, 8.5f, neonGlow);
+            c.rect(bx + fillW - 2f, by - 0.8f, 4f, bh + 1.6f, 2f, 0xFFFFFFFF);
+        }
+
+        TargetItems.slots(c);
+        c.alpha(1);
+        c.pop();
+        TargetItems.stamp(c, t, x, y, k, show);
+    }
+
+    /** Modern NanoVG totem counter above the hotbar (no vanilla textures). */
+    private static void totemBar(Canvas c, Minecraft mc, float dt, boolean editable) {
+        var m = Modules.TOTEM_BAR;
+        int count = Game.count(mc, Items.TOTEM_OF_UNDYING);
+        if (count == 0 && m.getBool("hideZero", false) && !editable) return;
+        if (lastTotemCount != -1 && lastTotemCount != count) {
+            totemBounce.value = count < lastTotemCount ? 1.30f : 1.18f;
+        }
+        lastTotemCount = count;
+        totemBounce.target = 1f;
+        float bounce = totemBounce.update(dt, 14);
+
+        boolean low = count == 1 && m.getBool("pulse", true);
+        boolean empty = count == 0;
+        double wave = 0.5 + 0.5 * Math.sin(System.currentTimeMillis() / 160.0);
+
+        String label = Integer.toString(count);
+        float w = 58 + c.textWidth(label, 12.5f, true), h = 26;
+        float k = m.v() / 100f;
+        float guiPx = (float) mc.getWindow().getGuiScale() / Overlay.scale();
+        float defaultY = c.height - 56 * guiPx - h * k;
+        float[] p = place(c, m.name, (c.width - w * k) * 0.5f, Math.max(12, defaultY), w * k, h * k, dt, editable);
+
+        int c1 = empty ? 0xFF6B7280 : (low ? 0xFFFF3B4E : Config.from());
+        int c2 = empty ? 0xFF374151 : (low ? 0xFFFF8F40 : Config.to());
+
+        c.push(p[0] + w * k * 0.5f, p[1] + h * k * 0.5f, k * bounce);
+        float ox = -w * 0.5f, oy = -h * 0.5f;
+        if (low) c.glow(0, 0, 26 + (float) (8 * wave), ((int) (70 + 60 * wave) << 24) | 0xFF2D40);
+        c.glassPanel(ox, oy, w, h, 13, 0xCC0F1219, c1, c2);
+        c.gradientBorder(ox, oy, w, h, 13, 1.1f, c1, c2);
+        c.totemIcon(ox + 16, 0, 14, c1, c2);
+        c.rect(ox + 28, oy + 6, 1, h - 12, 0, 0x2FFFFFFF);
+        c.glowText("×" + label, ox + 34, 0.5f, 12f, true,
+                empty ? Canvas.MUTED : 0xFFFFFFFF,
+                ((int) (empty ? 0 : 120) << 24) | (c2 & 0xFFFFFF), 4f);
+        c.pop();
     }
 }

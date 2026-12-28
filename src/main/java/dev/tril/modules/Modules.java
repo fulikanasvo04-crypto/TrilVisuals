@@ -117,7 +117,38 @@ public final class Modules {
             .toggle("time", "Время", "Time", true)
             .toggle("ip", "IP сервера", "Server IP", false);
     public static final Module TARGET_HUD = hud("TargetHUD", "Информация о цели", "Target information")
-            .mode("mode", "Режим", "Mode", 0, new String[]{"Обычный", "Круглый"}, new String[]{"Default", "Circle"});
+            .mode("mode", "Режим", "Mode", 0,
+                    new String[]{"Обычный", "Круглый", "Стекло", "Неон"},
+                    new String[]{"Default", "Circle", "Modern Glass", "Neon Minimal"});
+    public static final Module CRYSTAL_EFFECT = crystalEffect();
+    public static final Module CUSTOM_ENCHANT = customEnchant();
+    public static final Module CUSTOM_HIT_COLOR = customHitColor();
+    public static final Module CUSTOM_WORLD = customWorld();
+    public static final Module COOLDOWN_TIMER = cooldownTimer();
+    public static final Module BETTER_MC = betterMc();
+    public static final Module ASPECT_RATIO = add("Visuals", "AspectRatio", false,
+            "Растягивает соотношение сторон мира (как в CS/PvP)", "Stretches the world aspect ratio")
+            .slider("ratio", "Соотношение", "Ratio", 1.33f, 0.80f, 2.20f, 0.01f);
+    public static final Module KILL_SOUND = killSound();
+    public static final Module TOTEM_EFFECTS = totemEffects();
+    public static final Module TOTEM_BAR = hud("TotemBar",
+            "Стильный индикатор количества тотемов над хотбаром",
+            "Modern NanoVG totem counter above the hotbar")
+            .toggle("hideZero", "Скрывать при 0", "Hide at 0", false)
+            .toggle("pulse", "Пульсация при 1 тотеме", "Pulse at 1 totem", true);
+    public static final Module FAST_PLACE = add("Utils", "FastPlace", false,
+            "Убирает задержку при установке блоков", "Removes block placement delay")
+            .slider("delay", "Задержка (тики)", "Delay (ticks)", 0, 0, 4, 1)
+            .toggle("blocksOnly", "Только блоки", "Blocks only", true);
+    public static final Module AUTO_SPEC = autoSpec();
+    public static final Module AUTO_SWAP = autoSwap();
+    public static final Module COMMAND_HIDER = add("Utils", "CommandHider", true,
+            "Скрывает пароли в командах /login, /reg, /changepass",
+            "Masks passwords in /login, /reg, /changepass")
+            .mode("char", "Символ", "Mask char", 0,
+                    new String[]{"Точка •", "Звёздочка *"},
+                    new String[]{"Dot •", "Asterisk *"});
+    public static final Module CHEST_FARM = chestFarm();
     public static final Module BINDS = hud("HelperBinds", "Z, X, V выбирают трапку, перл, фейерверк в хотбаре", "Z, X, V select trap, pearl, rocket in hotbar");
     public static final Module POTIONS = hud("Potions", "Активные эффекты", "Active effects");
     public static final Module NEARBY = hud("NearBy", "Видимые игроки рядом", "Visible players nearby");
@@ -422,5 +453,156 @@ public final class Modules {
         Module m = new Module(category, name, enabled, ru, en);
         ALL.add(m);
         return m;
+    }
+
+    private static Module crystalEffect() {
+        Module m = add("Visuals", "CrystalEffect", false,
+                "Неоновая ударная волна и светящиеся частицы при взрыве кристалла",
+                "Neon shockwave and glowing shards on end crystal explosion")
+                .mode("color", "Цвет", "Color", 0,
+                        new String[]{"Тема", "Перелив", "Кастом"},
+                        new String[]{"Theme", "Chroma", "Custom"})
+                .slider("size", "Размер %", "Size %", 100, 50, 220, 5)
+                .slider("duration", "Время, мс", "Duration, ms", 950, 400, 2000, 50)
+                .slider("particles", "Частицы", "Particles", 28, 8, 64, 2)
+                .slider("glow", "Свечение %", "Glow %", 100, 30, 180, 5)
+                .toggle("hideVanilla", "Скрыть серый дым", "Hide vanilla smoke", true);
+        return rgb(m, 2);
+    }
+
+    private static Module customEnchant() {
+        Module m = add("Visuals", "CustomEnchantment", false,
+                "Меняет цвет, скорость и интенсивность блеска зачарований",
+                "Customizes enchantment glint color, speed and intensity")
+                .mode("color", "Цвет", "Color", 0,
+                        new String[]{"Тема", "Перелив", "Кастом"},
+                        new String[]{"Theme", "Chroma", "Custom"})
+                .slider("intensity", "Яркость %", "Intensity %", 120, 20, 200, 5)
+                .slider("speed", "Скорость", "Speed", 1.2f, 0.2f, 4.0f, 0.1f);
+        return rgb(m, 2);
+    }
+
+    private static Module customHitColor() {
+        Module m = add("Visuals", "CustomHitColor", false,
+                "Кастомная подсветка сущностей при ударе с плавным затуханием",
+                "Custom entity hurt highlight color with smooth fade")
+                .mode("color", "Цвет", "Color", 0,
+                        new String[]{"Тема", "Неон-красный", "Кастом"},
+                        new String[]{"Theme", "Neon Red", "Custom"})
+                .slider("bright", "Яркость %", "Brightness %", 100, 25, 160, 5)
+                .slider("alpha", "Сила %", "Strength %", 65, 10, 100, 5)
+                .toggle("fade", "Плавное затухание", "Smooth fade", true)
+                .slider("fadeMs", "Затухание, мс", "Fade, ms", 420, 150, 900, 25);
+        m.get("fadeMs").visible = () -> m.get("fade").on();
+        return rgb(m, 2);
+    }
+
+    private static Module customWorld() {
+        Module m = add("Visuals", "CustomWorld", false,
+                "Шейдерное небо с туманностями и объёмным настраиваемым туманом",
+                "Shader sky dome with nebulae and customizable volumetric fog")
+                .mode("sky", "Небо", "Sky style", 0,
+                        new String[]{"Космос", "Закат", "Аврора", "Сакура", "Кастом"},
+                        new String[]{"Cosmos", "Sunset", "Aurora", "Sakura", "Custom"})
+                .slider("stars", "Звёзды", "Stars", 220, 0, 360, 10)
+                .slider("nebula", "Туманность %", "Nebula %", 75, 0, 100, 5)
+                .toggle("fog", "Объёмный туман", "Volumetric fog", true)
+                .slider("fogStart", "Старт тумана", "Fog start", 28, 4, 160, 2)
+                .slider("fogEnd", "Конец тумана", "Fog end", 128, 24, 320, 4)
+                .slider("fogDensity", "Плотность %", "Fog density %", 42, 0, 90, 2)
+                .toggle("haze", "Световой горизонт", "Atmospheric haze", true)
+                .slider("r", "R", "R", 130, 0, 255, 1)
+                .slider("g", "G", "G", 75, 0, 255, 1)
+                .slider("b", "B", "B", 255, 0, 255, 1);
+        for (String id : new String[]{"r", "g", "b"}) m.get(id).visible = () -> m.get("sky").index() == 4;
+        for (String id : new String[]{"fogStart", "fogEnd", "fogDensity"}) m.get(id).visible = () -> m.get("fog").on();
+        return m;
+    }
+
+    private static Module cooldownTimer() {
+        Module m = add("Visuals", "CooldownTimer", true,
+                "2D-таймер и прогресс перезарядки поверх предметов",
+                "Modern 2D cooldown seconds and progress overlay on items")
+                .mode("style", "Вид", "Style", 2,
+                        new String[]{"Круг", "Полоса", "Круг + Полоса"},
+                        new String[]{"Circle", "Bar", "Both"})
+                .mode("color", "Цвет", "Color", 0,
+                        new String[]{"Тема", "Белый", "По времени", "Кастом"},
+                        new String[]{"Theme", "White", "Dynamic", "Custom"})
+                .toggle("inventory", "В инвентаре", "In inventory", true)
+                .slider("fontSize", "Шрифт", "Font size", 7.8f, 6.0f, 11.0f, 0.2f);
+        return rgb(m, 3);
+    }
+
+    private static Module betterMc() {
+        return add("Visuals", "BetterMinecraft", true,
+                "Плавные экраны, слоты хотбара, инерция рук и камеры",
+                "Smooth screen scale, hotbar slide, hand and camera inertia")
+                .toggle("screens", "Плавные экраны", "Smooth screens", true)
+                .toggle("hotbar", "Плавный хотбар", "Smooth hotbar", true)
+                .toggle("hands", "Инерция рук", "Hand inertia", true)
+                .toggle("camera", "Мягкая камера", "Camera smoothing", true)
+                .slider("speed", "Скорость", "Speed", 14, 6, 26, 1)
+                .slider("sway", "Сила инерции %", "Sway %", 100, 20, 200, 5);
+    }
+
+    private static Module killSound() {
+        return add("Visuals", "KillSound", false,
+                "Проигрывает звук при убийстве игрока или сущности",
+                "Plays a custom sound on killing a player or entity")
+                .mode("sound", "Звук", "Sound", 0,
+                        new String[]{"Орб", "Колокол", "Кристалл", "Трезубец", "Наковальня", "Стекло"},
+                        new String[]{"Orb", "Bell", "Amethyst", "Trident", "Anvil", "Glass"})
+                .slider("volume", "Громкость %", "Volume %", 80, 5, 100, 5)
+                .slider("pitch", "Тон", "Pitch", 1.15f, 0.5f, 2.0f, 0.05f)
+                .toggle("playersOnly", "Только игроки", "Players only", false);
+    }
+
+    private static Module totemEffects() {
+        Module m = add("Visuals", "TotemEffects", false,
+                "Эффектная волна, частицы и подсветка экрана при тотеме",
+                "Glowing burst particles and screen pulse on totem pop")
+                .mode("color", "Цвет", "Color", 0,
+                        new String[]{"Тема", "Золото", "Кастом"},
+                        new String[]{"Theme", "Gold", "Custom"})
+                .toggle("hideVanilla", "Скрыть ванильный тотем", "Hide vanilla popup", true)
+                .slider("screenGlow", "Экранный эффект %", "Screen glow %", 65, 0, 100, 5)
+                .slider("particles", "Частицы", "Particles", 34, 10, 72, 2)
+                .slider("size", "Размер %", "Size %", 100, 50, 180, 5);
+        return rgb(m, 2);
+    }
+
+    private static Module autoSpec() {
+        return add("Utils", "AutoSpec", false,
+                "Отправляет /spec (или свою команду) по нажатию клавиши",
+                "Sends /spec (or custom command) on hotkey press")
+                .key("bind", "Клавиша", "Hotkey")
+                .text("cmd", "Команда", "Command", "/spec", 64)
+                .toggle("notify", "Уведомления", "Notifications", true);
+    }
+
+    private static Module autoSwap() {
+        return add("Utils", "AutoSwap", false,
+                "Быстрая смена предмета в левой руке по клавише",
+                "Fast offhand item swap on a hotkey")
+                .key("bind", "Клавиша", "Hotkey")
+                .mode("item1", "Предмет 1", "Primary", 0,
+                        new String[]{"Тотем", "Щит", "Шар (Голова)", "Золотое яблоко"},
+                        new String[]{"Totem", "Shield", "Head/Orb", "Golden Apple"})
+                .mode("item2", "Предмет 2", "Secondary", 3,
+                        new String[]{"Тотем", "Щит", "Шар (Голова)", "Золотое яблоко"},
+                        new String[]{"Totem", "Shield", "Head/Orb", "Golden Apple"})
+                .slider("delay", "Задержка, мс", "Delay, ms", 50, 50, 250, 10)
+                .toggle("notify", "Уведомления", "Notifications", true);
+    }
+
+    private static Module chestFarm() {
+        return add("Utils", "ChestFarm", false,
+                "Автоматически забирает ресурсы из открытого сундука фермы",
+                "Auto-loots resources from open farm chests")
+                .slider("delay", "Задержка, мс", "Delay, ms", 70, 20, 300, 5)
+                .text("filter", "Фильтр (через ,)", "Filter (comma)", "", 96)
+                .toggle("skipJunk", "Игнор мусора", "Skip junk", true)
+                .toggle("autoClose", "Закрыть когда пусто", "Close when done", false);
     }
 }

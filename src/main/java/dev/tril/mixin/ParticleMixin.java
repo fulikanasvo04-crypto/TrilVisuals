@@ -1,6 +1,7 @@
 package dev.tril.mixin;
 
 import dev.tril.game.NoRender;
+import dev.tril.modules.Modules;
 import dev.tril.game.Optimizer;
 import net.minecraft.client.particle.CritParticle;
 import net.minecraft.client.particle.ExplodeParticle;
@@ -18,7 +19,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class ParticleMixin {
     @Inject(method = "add(Lnet/minecraft/client/particle/Particle;)V", at = @At("HEAD"), cancellable = true)
     private void tril$noParticles(Particle particle, CallbackInfo ci) {
-        if (NoRender.on("particles") || NoRender.on("explosions")
+        boolean hideCrystalSmoke = Modules.CRYSTAL_EFFECT.enabled && Modules.CRYSTAL_EFFECT.getBool("hideVanilla", true);
+        if (NoRender.on("particles") || (NoRender.on("explosions") || hideCrystalSmoke)
                 && (particle instanceof HugeExplosionParticle || particle instanceof HugeExplosionSeedParticle
                 || particle instanceof ExplodeParticle)) {
             ci.cancel();

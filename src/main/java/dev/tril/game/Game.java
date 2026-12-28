@@ -2,6 +2,9 @@ package dev.tril.game;
 
 import dev.tril.account.Accounts;
 import dev.tril.config.Config;
+import dev.tril.mixin.MinecraftAccessor;
+import dev.tril.render.EnchantGlint;
+import net.minecraft.world.item.BlockItem;
 import dev.tril.modules.Modules;
 import dev.tril.ui.ClickScreen;
 import dev.tril.ui.Hud;
@@ -126,6 +129,8 @@ public final class Game {
             waves.clear();
             killEvents.clear();
             DamagePop.clear();
+            CrystalFx.clear();
+            TotemFx.clear();
             SessionStats.tick(mc);
             Freelook.tick(mc);
             Fullbright.tick(mc);
@@ -136,6 +141,19 @@ public final class Game {
         boolean free = mc.gui.screen() == null;
 
         AutoCommand.tick(mc);
+        AutoSpec.tick(mc);
+        AutoSwap.tick(mc);
+        ChestFarm.tick(mc);
+        CrystalFx.tick();
+        TotemFx.tick();
+        EnchantGlint.update();
+        if (Modules.FAST_PLACE.enabled && free) {
+            boolean isBlock = mc.player.getMainHandItem().getItem() instanceof BlockItem
+                    || mc.player.getOffhandItem().getItem() instanceof BlockItem;
+            if (!Modules.FAST_PLACE.getBool("blocksOnly", true) || isBlock) {
+                ((MinecraftAccessor) mc).tril$setRightClickDelay(Modules.FAST_PLACE.getInt("delay", 0));
+            }
+        }
         QuickCoords.tick(mc);
         DamagePop.tick(mc);
         SessionStats.tick(mc);
@@ -181,7 +199,7 @@ public final class Game {
 
         if (attacked != null && attacked.isDeadOrDying()) {
             boolean recentHit = now - lastHit < 4000;
-            if (recentHit) SessionStats.onKill(attacked instanceof Player);
+            if (recentHit) { SessionStats.onKill(attacked instanceof Player); KillSound.play(attacked instanceof Player); }
             if (recentHit && Modules.KILL_EFFECT.enabled) {
                 killEvents.add(new KillEvent(attacked.position(), now, Modules.KILL_EFFECT.getInt("mode", 0)));
                 while (killEvents.size() > 6) killEvents.poll();

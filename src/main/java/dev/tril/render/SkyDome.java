@@ -19,16 +19,27 @@ public final class SkyDome {
 
     public static boolean active() {
         Minecraft mc = Minecraft.getInstance();
-        return Modules.SKY_SHADERS.enabled && mc.level != null
+        return (Modules.SKY_SHADERS.enabled || Modules.CUSTOM_WORLD.enabled) && mc.level != null
                 && mc.gameRenderer.mainCamera().getFluidInCamera() == FogType.NONE;
     }
 
     public static boolean tintFog() {
-        return active() && Modules.SKY_SHADERS.getBool("fogTint", true);
+        return active() && ((Modules.SKY_SHADERS.enabled && Modules.SKY_SHADERS.getBool("fogTint", true)) || (Modules.CUSTOM_WORLD.enabled && Modules.CUSTOM_WORLD.getBool("fog", true)));
     }
 
     /** {horizon, mid, zenith}, scaled by brightness slider. */
     private static int[] palette() {
+        if (Modules.CUSTOM_WORLD.enabled) {
+            var cw = Modules.CUSTOM_WORLD;
+            int custom = Geo.rgb(cw.getFloat("r", 130), cw.getFloat("g", 75), cw.getFloat("b", 255));
+            return switch (cw.getInt("sky", 0)) {
+                case 1 -> new int[]{0xFFFF8647, 0xFFCC2A78, 0xFF1A0A47};
+                case 2 -> new int[]{0xFF0B2B3D, 0xFF061B2E, 0xFF020714};
+                case 3 -> new int[]{0xFFFF9EC7, 0xFF6B3F8E, 0xFF18113E};
+                case 4 -> new int[]{custom, Geo.lerp(custom, 0xFF070814, 0.48f), Geo.lerp(custom, 0xFF000000, 0.84f)};
+                default -> new int[]{0xFF23104C, 0xFF0B0726, 0xFF02010A};
+            };
+        }
         var m = Modules.SKY_SHADERS;
         int custom = Geo.rgb(m.getFloat("r", 120), m.getFloat("g", 60), m.getFloat("b", 255));
         int[] c = switch (m.getInt("mode", 1)) {
@@ -56,10 +67,12 @@ public final class SkyDome {
         if (!active()) return;
         Minecraft mc = Minecraft.getInstance();
         var m = Modules.SKY_SHADERS;
-        int mode = m.getInt("mode", 1);
+        int mode = Modules.CUSTOM_WORLD.enabled ? switch (Modules.CUSTOM_WORLD.getInt("sky", 0)) {
+            case 1 -> 2; case 2 -> 3; case 3 -> 5; case 4 -> 4; default -> 1;
+        } : m.getInt("mode", 1);
         int[] c = palette();
         float radius = Math.max(256f, mc.options.getEffectiveRenderDistance() * 32f);
-        int stars = m.getInt("stars", 180);
+        int stars = Modules.CUSTOM_WORLD.enabled ? Modules.CUSTOM_WORLD.getInt("stars", 220) : m.getInt("stars", 180);
         float starBright = m.getFloat("starBright", 95f) / 100f;
         boolean shooting = m.getBool("shooting", true);
         double speed = m.getFloat("speed", 1.0f);

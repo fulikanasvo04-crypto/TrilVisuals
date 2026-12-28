@@ -11,4 +11,7 @@ public interface MinecraftAccessor {
     @Mutable
     @Accessor("user")
     void tril$setUser(User user);
+
+    @Accessor("rightClickDelay")
+    void tril$setRightClickDelay(int delay);
 }

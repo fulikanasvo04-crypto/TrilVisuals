@@ -763,4 +763,87 @@ public final class Canvas {
         }
         nvgRestore(vg);
     }
+
+    /** Gradient text (used by Neon / Minimal TargetHUD). */
+    public void gradientText(String text, float x, float y, float size, boolean bold, int from, int to) {
+        if (text == null || text.isEmpty()) return;
+        float w = Math.max(1f, textWidth(text, size, bold));
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            nvgFontFace(vg, bold ? "bold" : "medium");
+            nvgFontSize(vg, size);
+            nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+            NVGPaint p = nvgLinearGradient(vg, x, y, x + w, y,
+                    color(from, NVGColor.malloc(s)), color(to, NVGColor.malloc(s)), NVGPaint.malloc(s));
+            nvgFillPaint(vg, p);
+            nvgText(vg, x, y, text);
+        }
+    }
+
+    /** Gradient text with soft outer glow. */
+    public void glowGradientText(String text, float x, float y, float size, boolean bold, int from, int to, int glowArgb, float blur) {
+        if (text == null || text.isEmpty()) return;
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            nvgFontFace(vg, bold ? "bold" : "medium");
+            nvgFontSize(vg, size);
+            nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+            nvgFontBlur(vg, blur);
+            nvgFillColor(vg, color(glowArgb, NVGColor.malloc(s)));
+            nvgText(vg, x, y, text);
+            nvgFontBlur(vg, 0);
+        }
+        gradientText(text, x, y, size, bold, from, to);
+    }
+
+    /** Solid rounded stroke outline. */
+    public void roundedOutline(float x, float y, float w, float h, float r, float strokeWidth, int argb) {
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            nvgBeginPath(vg);
+            nvgRoundedRect(vg, x + strokeWidth * 0.5f, y + strokeWidth * 0.5f,
+                    w - strokeWidth, h - strokeWidth, Math.max(0, r - strokeWidth * 0.5f));
+            nvgStrokeColor(vg, color(argb, NVGColor.malloc(s)));
+            nvgStrokeWidth(vg, strokeWidth);
+            nvgStroke(vg);
+        }
+    }
+
+    /** Smooth circular arc for CooldownTimer and HUD indicators. */
+    public void arc(float cx, float cy, float r, float startAngle, float endAngle, float width, int argb) {
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            nvgBeginPath(vg);
+            nvgArc(vg, cx, cy, r, startAngle, endAngle, NVG_CW);
+            nvgLineCap(vg, NVG_ROUND);
+            nvgStrokeColor(vg, color(argb, NVGColor.malloc(s)));
+            nvgStrokeWidth(vg, width);
+            nvgStroke(vg);
+        }
+    }
+
+    /** Sleek vector Totem icon rendered natively in NanoVG (no vanilla texture). */
+    public void totemIcon(float cx, float cy, float size, int from, int to) {
+        float u = size / 16f;
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            NVGPaint p = nvgLinearGradient(vg, cx - size * 0.5f, cy - size * 0.5f, cx + size * 0.5f, cy + size * 0.5f,
+                    color(from, NVGColor.malloc(s)), color(to, NVGColor.malloc(s)), NVGPaint.malloc(s));
+            nvgBeginPath(vg);
+            nvgMoveTo(vg, cx - 7 * u, cy - 1.5f * u);
+            nvgLineTo(vg, cx - 2 * u, cy - 0.5f * u);
+            nvgLineTo(vg, cx - 2 * u, cy + 2.2f * u);
+            nvgLineTo(vg, cx - 5.5f * u, cy + 1.2f * u);
+            nvgClosePath(vg);
+            nvgMoveTo(vg, cx + 7 * u, cy - 1.5f * u);
+            nvgLineTo(vg, cx + 2 * u, cy - 0.5f * u);
+            nvgLineTo(vg, cx + 2 * u, cy + 2.2f * u);
+            nvgLineTo(vg, cx + 5.5f * u, cy + 1.2f * u);
+            nvgClosePath(vg);
+            nvgRoundedRect(vg, cx - 3.6f * u, cy - 6.2f * u, 7.2f * u, 5.8f * u, 1.8f * u);
+            nvgRoundedRect(vg, cx - 2.6f * u, cy - 0.8f * u, 5.2f * u, 7.0f * u, 1.6f * u);
+            nvgFillPaint(vg, p);
+            nvgFill(vg);
+            nvgBeginPath(vg);
+            nvgCircle(vg, cx - 1.35f * u, cy - 3.2f * u, 0.9f * u);
+            nvgCircle(vg, cx + 1.35f * u, cy - 3.2f * u, 0.9f * u);
+            nvgFillColor(vg, color(0xFF10141E, NVGColor.malloc(s)));
+            nvgFill(vg);
+        }
+    }
 }

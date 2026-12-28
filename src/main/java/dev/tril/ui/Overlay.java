@@ -30,6 +30,7 @@ public final class Overlay {
         presented = true;
         ItemScroller.drag(mc);
         ElytraSwap.poll(mc);
+        dev.tril.game.AutoSwap.poll(mc);
         MiddleClickPearl.poll(mc);
         long now = System.nanoTime();
         float dt = Math.min((now - last) / 1.0e9f, 0.05f);

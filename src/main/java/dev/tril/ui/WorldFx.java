@@ -1,7 +1,9 @@
 package dev.tril.ui;
 
 import dev.tril.config.Config;
+import dev.tril.game.CrystalFx;
 import dev.tril.game.DamagePop;
+import dev.tril.game.TotemFx;
 import dev.tril.game.Game;
 import dev.tril.modules.Module;
 import dev.tril.modules.Modules;
@@ -48,6 +50,8 @@ final class WorldFx {
             if (Modules.FIRE_FLY.enabled) fireFlies(c, mc, pt, dt, time);
             else fireflies.clear();
             if (Modules.KILL_EFFECT.enabled) killEffects(c, time);
+            if (Modules.CRYSTAL_EFFECT.enabled) crystalEffects(c, time);
+            if (Modules.TOTEM_EFFECTS.enabled) totemWorldEffects(c, time);
             if (Modules.LUME.enabled) particles(c, mc, pt, dt);
             else sparks.clear();
             if (Modules.BLOCK_OVERLAY.enabled) blockOverlay(c, mc, time);
@@ -66,6 +70,7 @@ final class WorldFx {
             try { hitMarker(c); } finally { c.additive(false); }
         }
         if (Modules.CROSSHAIR.enabled && mc.options.getCameraType().isFirstPerson()) crosshair(c, mc, pt, dt);
+        if (Modules.TOTEM_EFFECTS.enabled) TotemFx.drawScreen(c);
     }
 
     private static int trailColor(float f, double time) {
@@ -1930,6 +1935,87 @@ final class WorldFx {
                 String tag = "CRIT!";
                 float cw = c.textWidth(tag, cs, true);
                 c.glowText(tag, s[0] - cw * 0.5f, ty - fontSize * 0.72f, cs, true, fade(0xFFFFE57F, alpha), fade(0xFFFF7A00, alpha * 0.8f), 4f);
+            }
+        }
+    }
+
+    private static void crystalEffects(Canvas c, double time) {
+        var m = Modules.CRYSTAL_EFFECT;
+        float life = m.getFloat("duration", 950f);
+        float size = m.getFloat("size", 100f) / 100f;
+        int count = m.getInt("particles", 28);
+        float glow = m.getFloat("glow", 100f) / 100f;
+        int cMode = m.getInt("color", 0);
+        int custom = custom(m);
+        long now = System.currentTimeMillis();
+
+        for (var b : CrystalFx.bursts) {
+            float age = (now - b.born()) / life;
+            if (age < 0 || age >= 1f) continue;
+            float ease = (float) easeOutCubic(age);
+            float alpha = (float) Math.pow(1f - age, 1.45);
+            int col1 = ParticleFx.themeTint(cMode, (int) (b.seed() & 31), time, custom);
+            int col2 = ParticleFx.themeTint(cMode, (int) ((b.seed() >> 5) & 31) + 4, time + 0.4, custom);
+
+            double r1 = (0.4 + ease * b.radius() * 1.35) * size;
+            double r2 = (0.2 + ease * b.radius() * 0.92) * size;
+            circle(c, b.pos().add(0, 0.08, 0), r1, Math.max(1f, 4.2f * alpha), fade(col1, alpha * 0.9f * glow));
+            circle(c, b.pos().add(0, 0.16, 0), r2, Math.max(0.8f, 2.4f * alpha), fade(col2, alpha * 0.75f * glow));
+            fillWorldCircle(c, b.pos(), r1 * 0.85, fade(col1, alpha * 0.16f));
+
+            orb(c, b.pos(), (1.2 + ease * 1.8) * size, col1, alpha * 0.85f * glow);
+            drawLightPillar(c, b.pos().add(0, -0.5, 0), (3.5 + ease * 6.5) * size, 0.55 * size * (1f - age * 0.6f),
+                    fade(col1, alpha * 0.55f), fade(col2, 0f));
+
+            for (int i = 0; i < count; i++) {
+                double ang = b.seed() * 0.001 + i * (Math.PI * 2.0 / count) * 1.37;
+                double elev = Math.sin(i * 2.31 + b.seed()) * 0.78;
+                double speed = (2.2 + (i % 5) * 0.95) * size;
+                double dist = speed * ease;
+                Vec3 p = b.pos().add(
+                        Math.cos(ang) * Math.cos(elev) * dist,
+                        Math.sin(elev) * dist + ease * 0.8 - age * age * 1.4,
+                        Math.sin(ang) * Math.cos(elev) * dist
+                );
+                float[] s = project(p);
+                if (s == null) continue;
+                float sz = (float) Math.clamp((16.0 * size * alpha) / Math.max(1.2, s[2] * 0.25), 2f, 18f);
+                int tint = (i % 2 == 0) ? col1 : col2;
+                ParticleFx.draw(c, i % 3 == 0 ? ParticleFx.CRYSTAL : ParticleFx.SPARK,
+                        s[0], s[1], sz, (float) (time * 3.0 + i), fade(tint, alpha), glow);
+            }
+        }
+    }
+
+    private static void totemWorldEffects(Canvas c, double time) {
+        var m = Modules.TOTEM_EFFECTS;
+        int count = m.getInt("particles", 34);
+        float size = m.getFloat("size", 100f) / 100f;
+        long now = System.currentTimeMillis();
+
+        for (var pop : TotemFx.pops) {
+            float age = (now - pop.born()) / 1500f;
+            if (age < 0 || age >= 1f) continue;
+            float ease = (float) easeOutCubic(age);
+            float alpha = (float) Math.pow(1f - age, 1.5);
+            int col1 = TotemFx.color(0f);
+            int col2 = TotemFx.color(1f);
+
+            double r = (0.35 + ease * 2.4) * size;
+            circle(c, pop.pos().add(0, -0.5 + ease * 1.1, 0), r, Math.max(1f, 3.2f * alpha), fade(col1, alpha * 0.9f));
+            drawLightPillar(c, pop.pos().add(0, -1.0, 0), 4.2 * size * (0.4 + ease), 0.42 * size * alpha,
+                    fade(col1, alpha * 0.45f), fade(col2, 0f));
+
+            for (int i = 0; i < count; i++) {
+                double ang = i * (Math.PI * 2.0 / count) + time * 1.9 + pop.seed() * 0.001;
+                double rad = (0.3 + ease * (1.2 + (i % 4) * 0.45)) * size;
+                double yy = (i / (double) count - 0.3) * 2.2 + ease * 1.8 - age * age * 0.9;
+                Vec3 p = pop.pos().add(Math.cos(ang) * rad, yy, Math.sin(ang) * rad);
+                float[] s = project(p);
+                if (s == null) continue;
+                float sz = (float) Math.clamp((14.0 * size * alpha) / Math.max(1.2, s[2] * 0.25), 2f, 15f);
+                ParticleFx.draw(c, i % 2 == 0 ? ParticleFx.STAR : ParticleFx.ORB,
+                        s[0], s[1], sz, (float) (time * 2.4 + i), fade(i % 2 == 0 ? col1 : col2, alpha), 1.0f);
             }
         }
     }

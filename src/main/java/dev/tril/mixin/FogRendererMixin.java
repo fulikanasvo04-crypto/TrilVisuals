@@ -25,7 +25,14 @@ public class FogRendererMixin {
             data.renderDistanceEnd = 12000f;
         }
 
-        // Tint fog to match SkyDome horizon when SkyShaders is enabled with horizon fog tint
+        if (dev.tril.modules.Modules.CUSTOM_WORLD.enabled && dev.tril.modules.Modules.CUSTOM_WORLD.getBool("fog", true)) {
+            var cw = dev.tril.modules.Modules.CUSTOM_WORLD;
+            data.environmentalStart = cw.getFloat("fogStart", 28f);
+            data.environmentalEnd = Math.max(data.environmentalStart + 8f, cw.getFloat("fogEnd", 128f));
+            data.renderDistanceStart = data.environmentalStart;
+            data.renderDistanceEnd = data.environmentalEnd;
+        }
+        // Tint fog to match SkyDome horizon when SkyShaders or CustomWorld is enabled
         if (SkyDome.tintFog()) {
             int c = SkyDome.horizon();
             data.color.set(((c >> 16) & 255) / 255f, ((c >> 8) & 255) / 255f, (c & 255) / 255f, data.color.w);

@@ -36,6 +36,7 @@ public class ItemInHandMixin {
     private float tril$push(float swing, AbstractClientPlayer player, float partialTick, float pitch, InteractionHand hand, float originalSwing,
                             ItemStack item, float equip, PoseStack pose, SubmitNodeCollector collector, int light) {
         pose.pushPose();
+        dev.tril.game.BetterMc.applyHandSway(pose, hand);
         Module m = Modules.VIEW_MODEL;
         if (m != null && m.enabled) tril$viewModel(m, player, hand, pose);
 

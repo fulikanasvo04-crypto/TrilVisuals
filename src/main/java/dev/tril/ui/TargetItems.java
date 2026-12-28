@@ -10,46 +10,66 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Real item icons for TargetHUD, using the same technique as ArmorHud: the game draws the items
- * on slot tiles in its GUI pass, and the overlay copies those tiles back on top of its own panel.
+ * Real item icons for TargetHUD card styles, using the same snapshot technique as ArmorHud.
  */
 public final class TargetItems {
     static final float WIDTH = 190, HEIGHT = 88;
-    private static final float SLOT = 22, TOP = 59;
     private static final int TILE = 0xFF22242C;
-    private static final EquipmentSlot[] SLOTS = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS,
-            EquipmentSlot.FEET, EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND};
+    private static final EquipmentSlot[] SLOTS = {
+            EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS,
+            EquipmentSlot.FEET, EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND
+    };
 
-    /** True while the card is fully visible. */
     static boolean active;
     private static LivingEntity target;
     private static float x, y, k, sourceX, sourceY, sourceK;
+    private static float slotSize = 22, top = 59, startX = 10, gap = 5, radius = 5, handGap = 8;
+    private static int tileColor = TILE;
     private static final boolean[] drawn = new boolean[SLOTS.length];
     private static boolean fresh;
 
-    private static float slotX(int i) { return 10 + i * 27 + (i >= 4 ? 13 : 0); }
+    static void resetLayout() {
+        layout(10, 59, 22, 5, 8, 5, TILE);
+    }
+
+    static void layout(float startXVal, float topVal, float slotVal, float gapVal, float handGapVal, float radiusVal, int tileArgb) {
+        startX = startXVal;
+        top = topVal;
+        slotSize = slotVal;
+        gap = gapVal;
+        handGap = handGapVal;
+        radius = radiusVal;
+        tileColor = tileArgb;
+    }
+
+    private static float slotX(int i) {
+        return startX + i * (slotSize + gap) + (i >= 4 ? handGap : 0);
+    }
 
     static boolean needsSnapshot() { return fresh; }
 
-    /** Called by card styles without item slots, so no more frame snapshots are requested. */
     static void idle() { fresh = false; }
 
     static void slots(Canvas c) {
-        for (int i = 0; i < SLOTS.length; i++) c.rect(slotX(i), TOP, SLOT, SLOT, 5, TILE);
+        for (int i = 0; i < SLOTS.length; i++) {
+            c.rect(slotX(i), top, slotSize, slotSize, radius, tileColor);
+        }
     }
 
-    /** Called by the overlay after the card, in absolute overlay units. */
     static void stamp(Canvas c, LivingEntity entity, float cardX, float cardY, float scale, float show) {
         target = entity;
         x = cardX;
         y = cardY;
         k = scale;
         active = show > 0.95f;
-        if (fresh && active)
-            for (int i = 0; i < SLOTS.length; i++)
-                if (drawn[i])
-                    c.stamp(sourceX + slotX(i) * sourceK, sourceY + TOP * sourceK, SLOT * sourceK,
-                            x + slotX(i) * k, y + TOP * k, SLOT * k, 5 * k);
+        if (fresh && active) {
+            for (int i = 0; i < SLOTS.length; i++) {
+                if (drawn[i]) {
+                    c.stamp(sourceX + slotX(i) * sourceK, sourceY + top * sourceK, slotSize * sourceK,
+                            x + slotX(i) * k, y + top * k, slotSize * k, radius * k);
+                }
+            }
+        }
         fresh = false;
     }
 
@@ -75,9 +95,9 @@ public final class TargetItems {
             drawn[i] = !stack.isEmpty();
             if (!drawn[i]) continue;
             pose.pushMatrix();
-            pose.translate((x + slotX(i) * k) * toGui, (y + TOP * k) * toGui);
-            pose.scale(SLOT * k * toGui / 20f, SLOT * k * toGui / 20f);
-            graphics.fill(0, 0, 20, 20, TILE);
+            pose.translate((x + slotX(i) * k) * toGui, (y + top * k) * toGui);
+            pose.scale(slotSize * k * toGui / 20f, slotSize * k * toGui / 20f);
+            graphics.fill(0, 0, 20, 20, tileColor);
             graphics.item(stack, 2, 2);
             pose.popMatrix();
         }
