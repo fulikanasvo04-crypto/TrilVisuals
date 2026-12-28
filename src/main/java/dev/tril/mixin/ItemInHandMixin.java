@@ -9,8 +9,10 @@ import net.minecraft.client.renderer.ItemInHandRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.AbstractSkullBlock;
@@ -25,6 +27,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class ItemInHandMixin {
     private static final String TARGET = "submitArmWithItem(Lnet/minecraft/client/player/AbstractClientPlayer;FFLnet/minecraft/world/InteractionHand;FLnet/minecraft/world/item/ItemStack;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V";
 
+    // Default sphere placement: tune these to taste.
+    @Unique private static final float SPHERE_SCALE = 0.55f, SPHERE_UP = 0.22f, SPHERE_INWARD = 0.04f,
+            SPHERE_FORWARD = -0.04f, SPHERE_TILT = 12f, SPHERE_TURN = 45f;
+
     /** ordinal 2 of the float arguments is the swing progress. */
     @ModifyVariable(method = TARGET, at = @At("HEAD"), argsOnly = true, ordinal = 2)
     private float tril$push(float swing, AbstractClientPlayer player, float partialTick, float pitch, InteractionHand hand, float originalSwing,
@@ -33,17 +39,45 @@ public class ItemInHandMixin {
         Module m = Modules.VIEW_MODEL;
         if (m != null && m.enabled) tril$viewModel(m, player, hand, pose);
 
-        // Player heads / server spheres sit low in the cube model (y = 0..8) and drop downward
-        // by -0.6f * equip whenever a server refreshes item NBT/cooldowns. Applying lift and
-        // equip-drop cancellation after ViewModel guarantees exact positioning at any hand scale.
-        if (tril$isSkull(item)) {
-            boolean fix = m == null || m.getBool("skullFix", true);
-            if (fix) {
-                float skullLift = m != null ? m.getFloat("skullY", 0.30f) : 0.30f;
-                pose.translate(0f, skullLift + equip * 0.6f, 0f);
-            }
-        }
+        // Spheres ignore the re-equip dip: servers refresh their NBT/cooldowns all the time.
+        // Placement and size are applied later, to the item itself (tril$sphereStart).
+        if (tril$sphereFix() && tril$isSkull(item)) pose.translate(0f, equip * 0.6f, 0f);
         return tril$animate(swing, player, hand, item, pose);
+    }
+
+    /** On by default, with or without the ViewModel module. */
+    @Unique
+    private static boolean tril$sphereFix() {
+        return Modules.VIEW_MODEL.getBool("skullFix", true);
+    }
+
+    @Unique
+    private static boolean tril$isSphere(ItemStack item, ItemDisplayContext context) {
+        return (context == ItemDisplayContext.FIRST_PERSON_RIGHT_HAND || context == ItemDisplayContext.FIRST_PERSON_LEFT_HAND)
+                && tril$sphereFix() && tril$isSkull(item);
+    }
+
+    /**
+     * Compact sphere in the lower corner. Applied after the vanilla equip and swing transforms,
+     * so the swing keeps its vanilla path. First person only: inventory and third person are untouched.
+     */
+    @Inject(method = "renderItem", at = @At("HEAD"), require = 0)
+    private void tril$sphereStart(LivingEntity entity, ItemStack item, ItemDisplayContext context, PoseStack pose,
+                                  SubmitNodeCollector collector, int light, CallbackInfo ci) {
+        if (!tril$isSphere(item, context)) return;
+        float side = context == ItemDisplayContext.FIRST_PERSON_RIGHT_HAND ? 1 : -1;
+        pose.pushPose();
+        pose.translate(-side * SPHERE_INWARD, SPHERE_UP + Modules.VIEW_MODEL.getFloat("skullHeight", 0f), SPHERE_FORWARD);
+        pose.mulPose(Axis.XP.rotationDegrees(SPHERE_TILT));
+        pose.mulPose(Axis.YP.rotationDegrees(side * SPHERE_TURN));
+        pose.scale(SPHERE_SCALE, SPHERE_SCALE, SPHERE_SCALE);
+        pose.translate(0f, 0.25f, 0f); // a skull fills the lower half of its block: centre it
+    }
+
+    @Inject(method = "renderItem", at = @At("RETURN"), require = 0)
+    private void tril$sphereEnd(LivingEntity entity, ItemStack item, ItemDisplayContext context, PoseStack pose,
+                                SubmitNodeCollector collector, int light, CallbackInfo ci) {
+        if (tril$isSphere(item, context)) pose.popPose();
     }
 
     @Unique

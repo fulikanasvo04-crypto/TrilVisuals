@@ -10,46 +10,19 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-import java.lang.reflect.Field;
-
 @Mixin(FogRenderer.class)
 public class FogRendererMixin {
-    private static Field[] distanceFields;
-    private static boolean fieldsChecked;
-
     @Inject(method = "setupFog", at = @At("RETURN"))
     private void tril$skyFog(CallbackInfoReturnable<FogData> cir) {
         FogData data = cir.getReturnValue();
         if (data == null) return;
 
-        // Disable distant vanilla fog when Optimization -> No Fog is active
+        // Push world fog far away; sky and cloud distances stay vanilla
         if (Optimizer.on("fog") || NoRender.on("fog")) {
-            if (!fieldsChecked) {
-                fieldsChecked = true;
-                try {
-                    java.util.List<Field> found = new java.util.ArrayList<>();
-                    for (Field f : FogData.class.getDeclaredFields()) {
-                        if (f.getType() == float.class) {
-                            String n = f.getName().toLowerCase();
-                            if (n.contains("start") || n.contains("end")) {
-                                f.setAccessible(true);
-                                found.add(f);
-                            }
-                        }
-                    }
-                    distanceFields = found.toArray(new Field[0]);
-                } catch (Throwable ignored) {
-                    distanceFields = new Field[0];
-                }
-            }
-            if (distanceFields != null) {
-                for (Field f : distanceFields) {
-                    try {
-                        float val = f.getName().toLowerCase().contains("start") ? 10000f : 12000f;
-                        f.setFloat(data, val);
-                    } catch (Throwable ignored) {}
-                }
-            }
+            data.environmentalStart = 10000f;
+            data.environmentalEnd = 12000f;
+            data.renderDistanceStart = 10000f;
+            data.renderDistanceEnd = 12000f;
         }
 
         // Tint fog to match SkyDome horizon when SkyShaders is enabled with horizon fog tint

@@ -40,7 +40,7 @@ public final class Modules {
             .slider("lx", "Левая X", "Left X", 0, -2, 2, 0.05f).slider("ly", "Левая Y", "Left Y", 0, -2, 2, 0.05f).slider("lz", "Левая Z", "Left Z", 0, -2, 2, 0.05f)
             .slider("size", "Размер %", "Size %", 100, 10, 200, 1)
             .toggle("skullFix", "Фикс шаров/голов", "Fix spheres/heads", true)
-            .slider("skullY", "Высота шара/головы", "Sphere/Head Y", 0.30f, -0.4f, 1.0f, 0.05f);
+            .slider("skullHeight", "Высота шара/головы", "Sphere/Head Y", 0f, -0.4f, 0.6f, 0.05f);
     public static final Module ITEM_SCROLLER = add("Visuals", "ItemScroller", false, "Позволяет быстро перемещать предметы в инвентаре зажатием мыши и колесиком", "Move items quickly with mouse drag and wheel")
             .slider("delay", "Задержка, мс", "Delay, ms", 80, 30, 200, 5).toggle("wheel", "Колесико мыши", "Mouse wheel", true);
 
