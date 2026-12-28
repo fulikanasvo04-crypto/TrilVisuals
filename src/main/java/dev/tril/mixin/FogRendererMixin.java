@@ -1,5 +1,6 @@
 package dev.tril.mixin;
 
+import dev.tril.game.NoRender;
 import dev.tril.game.Optimizer;
 import dev.tril.render.SkyDome;
 import net.minecraft.client.renderer.fog.FogData;
@@ -22,7 +23,7 @@ public class FogRendererMixin {
         if (data == null) return;
 
         // Disable distant vanilla fog when Optimization -> No Fog is active
-        if (Optimizer.on("fog")) {
+        if (Optimizer.on("fog") || NoRender.on("fog")) {
             if (!fieldsChecked) {
                 fieldsChecked = true;
                 try {

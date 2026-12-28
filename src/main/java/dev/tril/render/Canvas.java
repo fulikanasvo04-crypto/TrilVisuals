@@ -671,6 +671,20 @@ public final class Canvas {
 
     public void deleteImage(int image) { nvgDeleteImage(vg, image); }
 
+    /** Round version of face(). */
+    public void faceCircle(int image, float cx, float cy, float r) {
+        try (MemoryStack s = MemoryStack.stackPush()) {
+            float x = cx - r, y = cy - r, k = r * 2 / 8;
+            for (int u : new int[]{8, 40}) { // head, then hat layer
+                NVGPaint p = nvgImagePattern(vg, x - u * k, y - 8 * k, 64 * k, 64 * k, 0, image, 1, NVGPaint.malloc(s));
+                nvgBeginPath(vg);
+                nvgCircle(vg, cx, cy, r);
+                nvgFillPaint(vg, p);
+                nvgFill(vg);
+            }
+        }
+    }
+
     /** Draws the 8x8 face of a 64x64 skin. */
     public void face(int image, float x, float y, float size) {
         try (MemoryStack s = MemoryStack.stackPush()) {

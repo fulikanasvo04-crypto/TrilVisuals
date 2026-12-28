@@ -243,6 +243,11 @@ public final class Hud {
         health.target = Math.clamp(t.getHealth() / t.getMaxHealth(), 0, 1);
         float hp = health.update(dt, 10);
 
+        if (Modules.TARGET_HUD.get("mode").index() == 1) {
+            targetCircle(c, mc, t, hp, show, dt, editable);
+            return;
+        }
+
         float k = Modules.TARGET_HUD.v() / 100f;
         float[] p = place(c, Modules.TARGET_HUD.name, c.width / 2 + 24, c.height / 2 + 20, TargetItems.WIDTH * k, TargetItems.HEIGHT * k, dt, editable);
         float x = Math.round(p[0]), y = Math.round(p[1]);
@@ -295,6 +300,44 @@ public final class Hud {
         c.alpha(1);
         c.pop();
         TargetItems.stamp(c, t, x, y, k, show);
+    }
+
+    /** Compact "Circle" style: round head inside a health ring. */
+    private static void targetCircle(Canvas c, Minecraft mc, LivingEntity t, float hp, float show, float dt, boolean editable) {
+        TargetItems.idle();
+        String name = t.getName().getString();
+        String shownName = NameProtect.apply(name);
+        String value = String.format(Locale.ROOT, "%.1f HP", t.getHealth() + t.getAbsorptionAmount());
+        String distance = String.format(Locale.ROOT, "%.1f %s", mc.player.distanceTo(t), Config.data.english ? "m" : "м");
+
+        float w = 148, h = 48;
+        float k = Modules.TARGET_HUD.v() / 100f;
+        float[] p = place(c, Modules.TARGET_HUD.name, c.width / 2 + 24, c.height / 2 + 20, w * k, h * k, dt, editable);
+        c.push(Math.round(p[0]), Math.round(p[1]), k);
+        c.alpha(show);
+        c.rect(0, 0, w, h, h / 2, 0xD2101218);
+
+        float hurt = Game.hurt(t);
+        if (hurt > 0.05f) c.glow(24, 24, 26, ((int) (140 * hurt) << 24) | 0xFF1E1E);
+        c.ring(24, 24, 19.5f, 3, Canvas.OUTLINE);
+        float start = (float) (-Math.PI / 2);
+        if (hp > 0.005f) c.orbit(24, 24, 19.5f, 19.5f, 0, start, start + (float) (Math.PI * 2) * hp, 3, Config.accent());
+
+        int image = face(c, mc, t);
+        if (image != 0) c.faceCircle(image, 24, 24, 16);
+        else {
+            c.rect(8, 8, 32, 32, 16, Config.from());
+            c.centered(shownName.substring(0, Math.min(1, shownName.length())), 24, 25, 15, true, Config.onAccent());
+        }
+
+        boolean friend = t instanceof Player && Config.data.friends.contains(name);
+        String cut = shownName;
+        while (!cut.isEmpty() && c.textWidth(cut, 11, true) > w - 66) cut = cut.substring(0, cut.length() - 1);
+        c.text(cut, 52, 17, 11, true, friend ? 0xFF38BDF8 : Canvas.TEXT);
+        c.text(value, 52, 32, 10, true, t.getAbsorptionAmount() > 0 ? 0xFFFFD84A : Config.accent());
+        c.text(distance, w - 14 - c.textWidth(distance, 9, false), 32, 9, false, Canvas.MUTED);
+        c.alpha(1);
+        c.pop();
     }
 
     private static void binds(Canvas c, Minecraft mc, float dt, boolean editable) {

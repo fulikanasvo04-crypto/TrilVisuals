@@ -1,5 +1,6 @@
 package dev.tril.mixin;
 
+import dev.tril.game.NoRender;
 import dev.tril.game.Optimizer;
 import net.minecraft.client.renderer.WeatherEffectRenderer;
 import net.minecraft.client.renderer.state.level.WeatherRenderState;
@@ -13,6 +14,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class WeatherMixin {
     @Inject(method = "render(Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/client/renderer/state/level/WeatherRenderState;)V", at = @At("HEAD"), cancellable = true)
     private void tril$noWeather(Vec3 camera, WeatherRenderState state, CallbackInfo ci) {
-        if (Optimizer.on("weather")) ci.cancel();
+        if (Optimizer.on("weather") || NoRender.on("weather")) ci.cancel();
     }
 }

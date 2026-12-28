@@ -1,7 +1,11 @@
 package dev.tril.mixin;
 
+import dev.tril.game.NoRender;
 import dev.tril.game.Optimizer;
 import net.minecraft.client.particle.CritParticle;
+import net.minecraft.client.particle.ExplodeParticle;
+import net.minecraft.client.particle.HugeExplosionParticle;
+import net.minecraft.client.particle.HugeExplosionSeedParticle;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleEngine;
 import org.spongepowered.asm.mixin.Mixin;
@@ -14,6 +18,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class ParticleMixin {
     @Inject(method = "add(Lnet/minecraft/client/particle/Particle;)V", at = @At("HEAD"), cancellable = true)
     private void tril$noParticles(Particle particle, CallbackInfo ci) {
+        if (NoRender.on("particles") || NoRender.on("explosions")
+                && (particle instanceof HugeExplosionParticle || particle instanceof HugeExplosionSeedParticle
+                || particle instanceof ExplodeParticle)) {
+            ci.cancel();
+            return;
+        }
         if (!Optimizer.on("particles")) return;
         if (Optimizer.on("keep_crits") && particle instanceof CritParticle) return;
         ci.cancel();

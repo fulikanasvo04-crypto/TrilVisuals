@@ -31,6 +31,9 @@ public final class TargetItems {
 
     static boolean needsSnapshot() { return fresh; }
 
+    /** Called by card styles without item slots, so no more frame snapshots are requested. */
+    static void idle() { fresh = false; }
+
     static void slots(Canvas c) {
         for (int i = 0; i < SLOTS.length; i++) c.rect(slotX(i), TOP, SLOT, SLOT, 5, TILE);
     }

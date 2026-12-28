@@ -1,6 +1,7 @@
 package dev.tril.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.tril.game.NoRender;
 import dev.tril.game.Optimizer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ScreenEffectRenderer;
@@ -16,7 +17,7 @@ public abstract class OptimizationMixin {
 
     @Inject(method = "renderFire", at = @At("HEAD"), cancellable = true, require = 0)
     private static void tril$noFireOverlay(Minecraft mc, PoseStack poseStack, CallbackInfo ci) {
-        if (Optimizer.on("fire")) ci.cancel();
+        if (Optimizer.on("fire") || NoRender.on("fire")) ci.cancel();
     }
 
     @Inject(method = "renderWater", at = @At("HEAD"), cancellable = true, require = 0)

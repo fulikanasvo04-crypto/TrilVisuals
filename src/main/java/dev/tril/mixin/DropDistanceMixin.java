@@ -1,5 +1,6 @@
 package dev.tril.mixin;
 
+import dev.tril.game.NoRender;
 import dev.tril.game.Optimizer;
 import dev.tril.modules.Modules;
 import net.minecraft.world.entity.Entity;
@@ -21,8 +22,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public class DropDistanceMixin {
     @Inject(method = "shouldRenderAtSqrDistance", at = @At("HEAD"), cancellable = true)
     private void tril$entityOptimization(double squared, CallbackInfoReturnable<Boolean> cir) {
-        if (!Modules.OPTIMIZATION.enabled) return;
         Object self = this;
+        if (self instanceof FallingBlockEntity && NoRender.on("falling")
+                || self instanceof ItemEntity && NoRender.on("items")) {
+            cir.setReturnValue(false);
+            return;
+        }
+        if (!Modules.OPTIMIZATION.enabled) return;
 
         // Always keep enemy players visible at full render distance
         if (self instanceof Player) return;

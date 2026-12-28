@@ -1,6 +1,7 @@
 package dev.tril.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.tril.game.NoRender;
 import dev.tril.game.Optimizer;
 import net.minecraft.client.renderer.ScreenEffectRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -14,6 +15,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class FireMixin {
     @Inject(method = "submitFire", at = @At("HEAD"), cancellable = true)
     private static void tril$noFire(PoseStack pose, SubmitNodeCollector collector, TextureAtlasSprite sprite, CallbackInfo ci) {
-        if (Optimizer.on("fire")) ci.cancel();
+        if (Optimizer.on("fire") || NoRender.on("fire")) ci.cancel();
     }
 }

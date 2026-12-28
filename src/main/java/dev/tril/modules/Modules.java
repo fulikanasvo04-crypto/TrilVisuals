@@ -21,6 +21,15 @@ public final class Modules {
     public static final Module TRAIL = trail();
     public static final Module HIT_MARKER = hitMarker();
     public static final Module CROSSHAIR = crosshair();
+    public static final Module NO_RENDER = add("Visuals", "NoRender", false, "Отключает лишние эффекты на экране", "Hides distracting visual effects")
+            .toggle("particles", "Частицы", "Particles", true)
+            .toggle("fire", "Огонь на экране", "Screen fire", true)
+            .toggle("explosions", "Взрывы", "Explosions", true)
+            .toggle("weather", "Погода", "Weather", true)
+            .toggle("fog", "Туман", "Fog", true)
+            .toggle("hurtcam", "Тряска камеры от урона", "Hurt camera", true)
+            .toggle("falling", "Падающие блоки", "Falling blocks", true)
+            .toggle("items", "Выброшенные предметы", "Dropped items", true);
     public static final Module LOW_HP = add("Visuals", "LowHP", true, "Красная виньетка при малом здоровье", "Red vignette on low health").slider("hp", "HP", "HP", 8, 2, 16, 1);
     public static final Module ZOOM = add("Visuals", "Zoom", true, "Плавное приближение на C", "Smooth zoom on C").slider("factor", "Кратность", "Factor", 4, 2, 8, 1);
     public static final Module FREELOOK = freelook();
@@ -107,7 +116,8 @@ public final class Modules {
             .toggle("ping", "Пинг", "Ping", true)
             .toggle("time", "Время", "Time", true)
             .toggle("ip", "IP сервера", "Server IP", false);
-    public static final Module TARGET_HUD = hud("TargetHUD", "Информация о цели", "Target information");
+    public static final Module TARGET_HUD = hud("TargetHUD", "Информация о цели", "Target information")
+            .mode("mode", "Режим", "Mode", 0, new String[]{"Обычный", "Круглый"}, new String[]{"Default", "Circle"});
     public static final Module BINDS = hud("HelperBinds", "Z, X, V выбирают трапку, перл, фейерверк в хотбаре", "Z, X, V select trap, pearl, rocket in hotbar");
     public static final Module POTIONS = hud("Potions", "Активные эффекты", "Active effects");
     public static final Module NEARBY = hud("NearBy", "Видимые игроки рядом", "Visible players nearby");
