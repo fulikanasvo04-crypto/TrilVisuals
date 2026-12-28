@@ -71,13 +71,20 @@ public final class HandShader {
                 return clamp(pow(max(refl, vec3(0.0)), vec3(0.92)) * 1.14 + vec3(0.05), 0.0, 1.0);
             }
 
+            const vec2 DIRS[12] = vec2[12](
+                vec2(1.0, 0.0), vec2(0.8660254, 0.5), vec2(0.5, 0.8660254),
+                vec2(0.0, 1.0), vec2(-0.5, 0.8660254), vec2(-0.8660254, 0.5),
+                vec2(-1.0, 0.0), vec2(-0.8660254, -0.5), vec2(-0.5, -0.8660254),
+                vec2(0.0, -1.0), vec2(0.5, -0.8660254), vec2(0.8660254, -0.5)
+            );
+
             void main() {
                 float inside = mask(uv);
+                if (inside < 0.5 && glowOn == 0 && outlineOn == 0) discard;
                 float innerRing = 0.0, midRing = 0.0, wide = 0.0, strokeRing = 0.0;
                 float ow = max(1.0, outlineWidth);
                 for (int i = 0; i < 12; i++) {
-                    float a = float(i) * 0.5235988;
-                    vec2 dir = vec2(cos(a), sin(a)) * texel;
+                    vec2 dir = DIRS[i] * texel;
                     innerRing += mask(uv + dir * 2.2);
                     if (glowOn == 1) {
                         midRing += mask(uv + dir * 6.0);
@@ -87,10 +94,10 @@ public final class HandShader {
                         strokeRing += mask(uv + dir * ow);
                     }
                 }
-                innerRing /= 12.0;
-                midRing /= 12.0;
-                wide /= 12.0;
-                strokeRing /= 12.0;
+                innerRing *= 0.083333336;
+                midRing *= 0.083333336;
+                wide *= 0.083333336;
+                strokeRing *= 0.083333336;
 
                 float outerGlowMask = (glowOn == 1) ? (innerRing * 0.95 + midRing * 0.58 + wide * 0.34) : 0.0;
                 float contourEdge = (outlineOn == 1)
@@ -238,7 +245,7 @@ public final class HandShader {
         // Fast skip: Nothing mode with both Glow and Outline disabled needs zero GPU work
         if (mode == MODE_NOTHING && !glowOn && !outlineOn) return;
 
-        try (GlState ignored = new GlState()) {
+        try (GlState ignored = GlState.acquire()) {
             if (program == 0) init();
 
             boolean autoTheme = m.getBool("autoTheme", true);
@@ -331,21 +338,27 @@ public final class HandShader {
         glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_LINEAR);
     }
 
-    /** Resolves shader color pair from ThemePicker/Config, held item color, or custom RGB sliders. */
+    private static final int[] COLOR_PAIR = new int[2];
+    private static net.minecraft.world.item.Item cachedItem;
+    private static int cachedDynHash, cachedItemColor;
+
+    /** Resolves shader color pair from ThemePicker/Config, held item color, or custom RGB sliders (zero alloc). */
     private static int[] resolveColors(Minecraft mc, int mode, boolean autoTheme, boolean autoItem, float r, float g, float b) {
         if (mode == 5) {
             int custom = Geo.rgb(r, g, b);
-            return new int[]{custom, custom};
+            COLOR_PAIR[0] = custom;
+            COLOR_PAIR[1] = custom;
+            return COLOR_PAIR;
         }
         int c1, c2;
         if (autoItem && mc.player != null) {
             ItemStack main = mc.player.getMainHandItem();
             ItemStack held = !main.isEmpty() ? main : mc.player.getOffhandItem();
-            int itemCol = itemColor(held);
+            int itemCol = itemColorCached(held);
             if (itemCol != 0) {
-                c1 = itemCol;
-                c2 = autoTheme ? Config.to() : Geo.lerp(itemCol, 0xFFFFFFFF, 0.42f);
-                return new int[]{c1, c2};
+                COLOR_PAIR[0] = itemCol;
+                COLOR_PAIR[1] = autoTheme ? Config.to() : Geo.lerp(itemCol, 0xFFFFFFFF, 0.42f);
+                return COLOR_PAIR;
             }
         }
         if (autoTheme) {
@@ -355,7 +368,22 @@ public final class HandShader {
             c1 = Geo.rgb(r, g, b);
             c2 = Geo.lerp(c1, 0xFFFFFFFF, 0.35f);
         }
-        return new int[]{c1, c2};
+        COLOR_PAIR[0] = c1;
+        COLOR_PAIR[1] = c2;
+        return COLOR_PAIR;
+    }
+
+    private static int itemColorCached(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return 0;
+        var item = stack.getItem();
+        var dyed = stack.get(DataComponents.DYED_COLOR);
+        var potion = stack.get(DataComponents.POTION_CONTENTS);
+        int dyn = (dyed != null ? dyed.rgb() * 31 : 0) ^ (potion != null ? potion.getColor() * 17 : 0);
+        if (item == cachedItem && dyn == cachedDynHash) return cachedItemColor;
+        cachedItem = item;
+        cachedDynHash = dyn;
+        cachedItemColor = itemColor(stack);
+        return cachedItemColor;
     }
 
     /** Returns an ARGB tint derived from the held item's color components, material, or type (0 if none). */

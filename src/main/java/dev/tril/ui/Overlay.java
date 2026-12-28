@@ -14,6 +14,7 @@ public final class Overlay {
     private static long last;
     private static boolean failed, presented;
     private static float currentScale = 1;
+    private static final int[] FB_W = new int[1], FB_H = new int[1], WIN_W = new int[1], WIN_H = new int[1];
 
     /** Framebuffer pixels per overlay unit. */
     static float scale() { return currentScale; }
@@ -43,19 +44,20 @@ public final class Overlay {
         if (!hud && !clickGui && !menu) return;
 
         long window = mc.getWindow().handle();
-        int[] fw = new int[1], fh = new int[1], ww = new int[1], wh = new int[1];
-        GLFW.glfwGetFramebufferSize(window, fw, fh);
-        GLFW.glfwGetWindowSize(window, ww, wh);
-        if (fw[0] == 0 || fh[0] == 0 || ww[0] == 0) return;
-        float scale = Math.max(1, Math.min(fh[0] / 540f, fw[0] / 800f));
+        GLFW.glfwGetFramebufferSize(window, FB_W, FB_H);
+        GLFW.glfwGetWindowSize(window, WIN_W, WIN_H);
+        int fw = FB_W[0], fh = FB_H[0], ww = WIN_W[0];
+        if (fw == 0 || fh == 0 || ww == 0) return;
+        float scale = Math.max(1, Math.min(fh / 540f, fw / 800f));
         currentScale = scale;
-        Input.poll(window, (float) fw[0] / ww[0], scale);
+        Input.poll(window, (float) fw / ww, scale);
         try {
             if (canvas == null) canvas = Canvas.create();
             if (hud && (ArmorHud.needsSnapshot() || TargetItems.needsSnapshot())) canvas.snapshotNextFrame();
-            // stronger blur only while the menu asks for it
-            canvas.blurRounds = clickGui && Config.data.blur ? 1 + Math.round(Config.data.blurStrength / 2) : 2;
-            canvas.frame(fw[0], fh[0], scale, (menu || fromMenu) ? () -> MainMenu.background(canvas) : null, () -> {
+            // Run the single-pass blur only when at least one blurred screen or HUD card is active
+            boolean needsBlur = menu || clickGui || (hud && Hud.needsBlur(screen != null));
+            canvas.blurRounds = !needsBlur ? 0 : (clickGui && Config.data.blur ? 1 + Math.round(Config.data.blurStrength / 2) : 2);
+            canvas.frame(fw, fh, scale, (menu || fromMenu) ? () -> MainMenu.background(canvas) : null, () -> {
                 if (menu) MainMenu.draw(canvas, mc, dt);
                 if (clickGui) ClickGui.backdrop(canvas, dt); // under the HUD, so widgets stay sharp
                 if (hud) Hud.draw(canvas, mc, dt, screen != null, screen == null);

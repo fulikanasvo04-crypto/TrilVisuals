@@ -7,12 +7,23 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 final class Geo {
     /** Emits both windings, so the quad is visible from either side. */
     static void quad(VertexConsumer vc, PoseStack.Pose pose, float[] a, int ca, float[] b, int cb, float[] c, int cc, float[] d, int cd) {
-        v(vc, pose, a, ca); v(vc, pose, b, cb); v(vc, pose, c, cc); v(vc, pose, d, cd);
-        v(vc, pose, d, cd); v(vc, pose, c, cc); v(vc, pose, b, cb); v(vc, pose, a, ca);
+        quadRaw(vc, pose, a[0], a[1], a[2], ca, b[0], b[1], b[2], cb, c[0], c[1], c[2], cc, d[0], d[1], d[2], cd);
     }
 
-    private static void v(VertexConsumer vc, PoseStack.Pose pose, float[] p, int color) {
-        vc.addVertex(pose, p[0], p[1], p[2]).setColor(color);
+    /** Zero-allocation double-sided quad emitter taking raw primitive coordinates. */
+    static void quadRaw(VertexConsumer vc, PoseStack.Pose pose,
+                        float ax, float ay, float az, int ca,
+                        float bx, float by, float bz, int cb,
+                        float cx, float cy, float cz, int cc,
+                        float dx, float dy, float dz, int cd) {
+        vc.addVertex(pose, ax, ay, az).setColor(ca);
+        vc.addVertex(pose, bx, by, bz).setColor(cb);
+        vc.addVertex(pose, cx, cy, cz).setColor(cc);
+        vc.addVertex(pose, dx, dy, dz).setColor(cd);
+        vc.addVertex(pose, dx, dy, dz).setColor(cd);
+        vc.addVertex(pose, cx, cy, cz).setColor(cc);
+        vc.addVertex(pose, bx, by, bz).setColor(cb);
+        vc.addVertex(pose, ax, ay, az).setColor(ca);
     }
 
     static int lerp(int a, int b, float t) {

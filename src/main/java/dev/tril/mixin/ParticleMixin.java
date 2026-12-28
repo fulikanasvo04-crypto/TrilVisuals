@@ -13,12 +13,13 @@ import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleEngine;
 import net.minecraft.client.particle.SmokeParticle;
 import net.minecraft.client.particle.TotemParticle;
+import net.minecraft.world.phys.AABB;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Disables heavy vanilla particles while optionally keeping combat crit particles for PvP feedback. */
+/** Disables heavy vanilla particles and culls off-screen/distant ones while optionally keeping combat crit particles. */
 @Mixin(ParticleEngine.class)
 public class ParticleMixin {
     @Inject(method = "add(Lnet/minecraft/client/particle/Particle;)V", at = @At("HEAD"), cancellable = true)
@@ -35,8 +36,22 @@ public class ParticleMixin {
             ci.cancel();
             return;
         }
-        if (!Optimizer.on("particles")) return;
-        if (Optimizer.on("keep_crits") && particle instanceof CritParticle) return;
-        ci.cancel();
+        boolean keepCrit = Optimizer.on("keep_crits") && particle instanceof CritParticle;
+        if (Optimizer.on("particles")) {
+            if (!keepCrit) {
+                ci.cancel();
+                return;
+            }
+        }
+        // Frustum & distance culling for particles behind the player or far away
+        if (Modules.OPTIMIZATION.enabled && !keepCrit && particle != null) {
+            AABB bb = particle.getBoundingBox();
+            if (bb != null && Optimizer.shouldCullParticle(
+                    (bb.minX + bb.maxX) * 0.5,
+                    (bb.minY + bb.maxY) * 0.5,
+                    (bb.minZ + bb.maxZ) * 0.5)) {
+                ci.cancel();
+            }
+        }
     }
 }
