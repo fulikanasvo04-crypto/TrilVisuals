@@ -8,7 +8,6 @@ import java.io.DataOutput;
 import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
-import java.util.UUID;
 
 /**
  * Minimal Discord Rich Presence over the local IPC pipe (Windows only, no libraries).
@@ -26,6 +25,8 @@ public final class DiscordRPC {
     private static final long UPDATE_MS = 4_000;
     /** An unchanged status is re-sent this often, so a restarted Discord is noticed. */
     private static final long REFRESH_MS = 20_000;
+    /** Pause before the next attempt after Discord has refused the connection. */
+    private static final long REJECTED_MS = 30_000;
 
     private static final String MENU = "В главном меню";
     private static final String SINGLEPLAYER = "Одиночная игра";
@@ -35,6 +36,9 @@ public final class DiscordRPC {
     private static volatile boolean running;
     private static Thread worker;
     private static boolean tickRegistered;
+    private static long nonce;
+    /** Set when Discord answered with a refusal; used by the worker thread only. */
+    private static boolean rejected;
 
     private DiscordRPC() {}
 
@@ -75,13 +79,15 @@ public final class DiscordRPC {
         while (running) {
             try (RandomAccessFile pipe = openPipe()) {
                 if (pipe != null) session(pipe, pipe, startedAt);
-            } catch (IOException ignored) {
-                // Discord was closed or restarted: reconnect below
+            } catch (IOException e) {
+                // Discord was closed, restarted or refused us: reconnect below
+                System.err.println("[TrilVisuals] Discord RPC connection lost: " + e);
             } catch (RuntimeException e) {
                 System.err.println("[TrilVisuals] Discord RPC stopped: " + e);
                 return;
             }
-            pause();
+            pause(rejected ? REJECTED_MS : UPDATE_MS);
+            rejected = false;
         }
     }
 
@@ -89,6 +95,7 @@ public final class DiscordRPC {
     private static RandomAccessFile openPipe() {
         for (int i = 0; i < 10; i++) {
             try {
+                // RandomAccessFile has no buffer of its own: every write goes straight to the pipe
                 return new RandomAccessFile("\\\\.\\pipe\\discord-ipc-" + i, "rw");
             } catch (IOException ignored) {
                 // try the next one
@@ -100,7 +107,12 @@ public final class DiscordRPC {
     /** Handshake, then updates until stop() or a broken pipe. */
     private static void session(DataInput in, DataOutput out, long startedAt) throws IOException {
         send(out, OP_HANDSHAKE, "{\"v\":1,\"client_id\":\"" + APPLICATION_ID + "\"}");
-        receive(in, out);
+        String ready = receive(in, out);
+        if (!ready.contains("\"evt\":\"READY\"")) {
+            rejected = true;
+            throw new IOException("Expected READY, got: " + ready);
+        }
+        System.out.println("[TrilVisuals] Discord RPC ready");
 
         String sent = null;
         long sentAt = 0;
@@ -113,7 +125,7 @@ public final class DiscordRPC {
                 sent = now;
                 sentAt = time;
             }
-            pause();
+            pause(UPDATE_MS);
         }
 
         send(out, OP_FRAME, activity(null, startedAt)); // remove the status
@@ -128,8 +140,8 @@ public final class DiscordRPC {
                 + "\"state\":\"" + FOOTER + "\","
                 + "\"timestamps\":{\"start\":" + startedAt + "},"
                 + "\"assets\":{\"large_image\":\"" + LARGE_IMAGE + "\",\"large_text\":\"TrilVisuals\"}}";
-        return "{\"cmd\":\"SET_ACTIVITY\",\"nonce\":\"" + UUID.randomUUID() + "\",\"args\":{\"pid\":"
-                + ProcessHandle.current().pid() + body + "}}";
+        return "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":" + ProcessHandle.current().pid() + body
+                + "},\"nonce\":\"" + ++nonce + "\"}";
     }
 
     /** Frame: int32 opcode, int32 length (both little-endian), UTF-8 JSON. Written in one call. */
@@ -142,8 +154,8 @@ public final class DiscordRPC {
         out.write(frame);
     }
 
-    /** Reads the answer to the last frame, replying to pings on the way. */
-    private static void receive(DataInput in, DataOutput out) throws IOException {
+    /** Returns the answer to the last frame, replying to pings on the way. */
+    private static String receive(DataInput in, DataOutput out) throws IOException {
         while (true) {
             int opcode = Integer.reverseBytes(in.readInt());
             int length = Integer.reverseBytes(in.readInt());
@@ -157,11 +169,13 @@ public final class DiscordRPC {
                 continue;
             }
             if (opcode == OP_CLOSE) {
-                System.err.println("[TrilVisuals] Discord closed the connection: " + json);
+                System.err.println("[TrilVisuals] Discord closed the connection, full response:");
+                System.err.println(json);
+                rejected = true;
                 throw new IOException("Closed by Discord");
             }
             if (json.contains("\"evt\":\"ERROR\"")) System.err.println("[TrilVisuals] Discord RPC error: " + json);
-            return;
+            return json;
         }
     }
 
@@ -169,10 +183,10 @@ public final class DiscordRPC {
         for (int i = 0; i < 4; i++) to[at + i] = (byte) (value >>> (8 * i));
     }
 
-    private static void pause() {
+    private static void pause(long millis) {
         if (!running) return;
         try {
-            Thread.sleep(UPDATE_MS);
+            Thread.sleep(millis);
         } catch (InterruptedException ignored) {
             // stop() interrupts the sleep; the loop condition ends the thread
         }
