@@ -5,6 +5,9 @@ import dev.tril.game.ElytraSwap;
 import dev.tril.game.MiddleClickPearl;
 import dev.tril.game.ItemScroller;
 import dev.tril.render.Canvas;
+import dev.tril.visuals.DisorientationZone;
+import dev.tril.visuals.TrapZone;
+import dev.tril.visuals.Trajectories;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ChatScreen;
 import org.lwjgl.glfw.GLFW;
@@ -60,6 +63,11 @@ public final class Overlay {
             canvas.frame(fw, fh, scale, (menu || fromMenu) ? () -> MainMenu.background(canvas) : null, () -> {
                 if (menu) MainMenu.draw(canvas, mc, dt);
                 if (clickGui) ClickGui.backdrop(canvas, dt); // under the HUD, so widgets stay sharp
+                if (hud) { // under the HUD widgets
+                    Trajectories.draw(canvas, mc);
+                    TrapZone.draw(canvas, mc, dt);
+                    DisorientationZone.draw(canvas, mc, dt);
+                }
                 if (hud) Hud.draw(canvas, mc, dt, screen != null, screen == null);
                 if (clickGui) ClickGui.draw(canvas, dt);
             });

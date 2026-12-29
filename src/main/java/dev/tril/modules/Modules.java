@@ -30,6 +30,11 @@ public final class Modules {
             .toggle("hurtcam", "Тряска камеры от урона", "Hurt camera", true)
             .toggle("falling", "Падающие блоки", "Falling blocks", true)
             .toggle("items", "Выброшенные предметы", "Dropped items", true);
+    public static final Module TRAJECTORIES = add("Visuals", "Trajectories", false, "Траектория эндер-перла и точка приземления", "Ender pearl path and landing point")
+            .slider("width", "Толщина линии", "Line width", 2f, 1f, 4f, 0.5f)
+            .toggle("flying", "Летящие перлы", "Airborne pearls", true);
+    public static final Module TRAP_ZONE = trapZone();
+    public static final Module DISORIENTATION_ZONE = disorientationZone();
     public static final Module LOW_HP = add("Visuals", "LowHP", true, "Красная виньетка при малом здоровье", "Red vignette on low health").slider("hp", "HP", "HP", 8, 2, 16, 1);
     public static final Module ZOOM = add("Visuals", "Zoom", true, "Плавное приближение на C", "Smooth zoom on C").slider("factor", "Кратность", "Factor", 4, 2, 8, 1);
     public static final Module FREELOOK = freelook();
@@ -606,6 +611,30 @@ public final class Modules {
                         new String[]{"Totem", "Shield", "Head/Orb", "Golden Apple"})
                 .slider("delay", "Задержка, мс", "Delay, ms", 50, 50, 250, 10)
                 .toggle("notify", "Уведомления", "Notifications", true);
+    }
+
+    private static Module trapZone() {
+        Module m = add("Visuals", "TrapZone", false, "Зона трапки или пласта с подсказкой, когда враг внутри", "Trap zone that lights up when an enemy is inside")
+                .mode("item", "Предмет", "Item", 0,
+                        new String[]{"Незеритовый скрап", "Голова", "По названию"},
+                        new String[]{"Netherite Scrap", "Head", "By name"})
+                .text("name", "Название предмета", "Item name", "трапка", 48)
+                .mode("size", "Размер", "Size", 0, new String[]{"3x3", "5x5"}, new String[]{"3x3", "5x5"})
+                .mode("center", "Центр", "Center", 0, new String[]{"Игрок", "Цель"}, new String[]{"Self", "Target"});
+        m.get("name").visible = () -> m.get("item").index() == 2;
+        return m;
+    }
+
+    private static Module disorientationZone() {
+        Module m = add("Visuals", "DisorientationZone", false, "Радиус дезориентации и враги внутри него", "Disorientation radius and enemies inside it")
+                .mode("item", "Предмет", "Item", 0,
+                        new String[]{"Око Эндера", "Фейерверк", "Пластинка", "По названию"},
+                        new String[]{"Eye of Ender", "Firework", "Music disc", "By name"})
+                .text("name", "Название предмета", "Item name", "дезориентация", 48)
+                .slider("radius", "Радиус, блоки", "Radius, blocks", 10, 3, 15, 0.5f)
+                .toggle("sphere", "Контур сферы", "Sphere outline", true);
+        m.get("name").visible = () -> m.get("item").index() == 3;
+        return m;
     }
 
     private static Module chestFarm() {
