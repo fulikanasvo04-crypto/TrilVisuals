@@ -16,7 +16,7 @@ import java.nio.charset.StandardCharsets;
  * because a synchronous Windows pipe handle cannot read and write at the same time.
  */
 public final class DiscordRPC {
-    private static final String APPLICATION_ID = "1507446928340295822";
+    private static final String APPLICATION_ID = "1587446928340295822";
     private static final String LARGE_IMAGE = "logo";
     private static final String FOOTER = "TrilVisuals 1.0.0 | MC 26.2";
 
