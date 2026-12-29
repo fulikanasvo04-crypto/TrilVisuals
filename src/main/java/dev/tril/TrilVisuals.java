@@ -1,6 +1,7 @@
 package dev.tril;
 
 import dev.tril.config.Config;
+import dev.tril.discord.DiscordRPC;
 import dev.tril.game.Game;
 import dev.tril.game.ItemScroller;
 import dev.tril.ui.ArmorHud;
@@ -27,10 +28,14 @@ public class TrilVisuals implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         Config.load();
+        DiscordRPC.start();
         LevelRenderEvents.COLLECT_SUBMITS.register(SkyDome::submit);
         LevelRenderEvents.COLLECT_SUBMITS.register(CosmeticsRenderer::submit);
         ClientTickEvents.END_CLIENT_TICK.register(Game::tick);
-        ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> Config.save());
+        ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> {
+            DiscordRPC.stop();
+            Config.save();
+        });
         AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
             if (level.isClientSide() && entity instanceof LivingEntity living) Game.attack(living);
             return InteractionResult.PASS;
