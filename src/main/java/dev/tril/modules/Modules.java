@@ -229,29 +229,27 @@ public final class Modules {
     }
 
     private static Module cosmetics() {
-        Module m = add("Visuals", "Cosmetics", false, "3D-косметика: крылья, шапки, аксессуары и плащ", "3D cosmetics: wings, hats, accessories and cape")
-                .mode("wing", "Крылья", "Wings", 1,
-                        new String[]{"Выкл", "Ангельские", "Демонические", "Кибер", "Драконьи", "Бабочка"},
-                        new String[]{"Off", "Angel", "Demon", "Cyber", "Dragon", "Butterfly"})
-                .mode("head", "Шапка", "Hat", 2,
-                        new String[]{"Выкл", "Китайская шляпа", "Нимб", "Рожки", "Корона", "Кошачьи ушки"},
-                        new String[]{"Off", "China Hat", "Halo", "Horns", "Crown", "Cat Ears"})
+        Module m = add("Visuals", "Cosmetics", false, "3D-косметика с адаптацией под плавание, воду и элитры", "3D cosmetics aligned during swimming, diving and gliding")
+                .toggle("halo", "Нимб", "Halo", true)
                 .mode("halomode", "Вид нимба", "Halo style", 0,
                         new String[]{"Кольцо", "Корона", "Двойной", "Аура-звёзды", "Солнечный"},
                         new String[]{"Ring", "Crown", "Double", "Star Aura", "Solar"})
-                .mode("acc", "Аксессуар", "Accessory", 1,
-                        new String[]{"Выкл", "Мини-кристалл", "Огонь и лёд", "Катана", "Питомец-сфера"},
-                        new String[]{"Off", "Mini Crystal", "Fire & Ice", "Katana", "Orb Pet"})
-                .toggle("cape", "Плащ", "Cape", false)
+                .toggle("wings", "Крылья", "Wings", true)
+                .mode("wingmode", "Тип крыльев", "Wing style", 0,
+                        new String[]{"Ангельские", "Демонические", "Неоновые", "Бабочка"},
+                        new String[]{"Angel", "Demon", "Neon", "Butterfly"})
+                .toggle("cape", "Плащ", "Cape", true)
                 .mode("capemode", "Стиль плаща", "Cape style", 1,
                         new String[]{"Градиент", "Звёздный", "Туманность"},
                         new String[]{"Gradient", "Starlight", "Nebula"})
+                .toggle("orb", "Питомец-сфера", "Orb Pet", true)
+                .toggle("hat", "ChinaHat (и друзья)", "ChinaHat (+ friends)", false)
                 .mode("color", "Цвет", "Color", 0, new String[]{"Тема", "Перелив", "Кастом"}, new String[]{"Theme", "Chroma", "Custom"})
                 .slider("r", "R", "R", 170, 0, 255, 1).slider("g", "G", "G", 90, 0, 255, 1).slider("b", "B", "B", 255, 0, 255, 1)
                 .slider("size", "Размер %", "Size %", 100, 50, 160, 1)
-                .slider("speed", "Скорость анимации %", "Animation speed %", 100, 20, 250, 5)
                 .toggle("first", "От первого лица", "Show in first person", false);
-        m.get("halomode").visible = () -> m.get("head").index() == 2;
+        m.get("halomode").visible = () -> m.get("halo").on();
+        m.get("wingmode").visible = () -> m.get("wings").on();
         m.get("capemode").visible = () -> m.get("cape").on();
         for (String id : new String[]{"r", "g", "b"}) m.get(id).visible = () -> m.get("color").index() == 2;
         return m;

@@ -281,9 +281,9 @@ public final class Config {
             };
         }
         Modules.TARGET_ESP.get("mode").set(0);
-        Modules.COSMETICS.get("head").set(2);
+        Modules.COSMETICS.get("halo").set(1);
         Modules.COSMETICS.get("halomode").set(0);
-        Modules.COSMETICS.get("wing").set(1);
+        Modules.COSMETICS.get("wingmode").set(0);
         Modules.SKY_SHADERS.get("mode").set(1);
         Modules.HAND_SHADERS.get("mode").set(0);
         Modules.BLOCK_OVERLAY.get("mode").set(2);

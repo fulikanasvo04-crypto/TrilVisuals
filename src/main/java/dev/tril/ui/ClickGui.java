@@ -18,13 +18,10 @@ import java.util.function.Consumer;
 /** Split inspector: category rail, module list, settings of the selected module + Config Manager. */
 final class ClickGui {
     private static final float W = 685, H = 416, RAIL = 136, LIST = 266, SIDE = W - RAIL - LIST;
-    private static final int STYLE = 3, COSMETIC = 4;
-    private static final float WARDROBE = 300;
-    private static final String[] GROUPS = {"wing", "head", "acc", "cape"};
-    private static int group;
-    private static final String[] TABS = {"Visuals", "Utils", "Hud", "Style", "Cosmetics"};
-    private static final String[] TABS_RU = {"Визуалы", "Утилиты", "Интерфейс", "Стиль / Темы", "Косметика"};
-    private static final String[] ICONS = {"eye", "tool", "layout", "sliders", "user"};
+    private static final int STYLE = 3;
+    private static final String[] TABS = {"Visuals", "Utils", "Hud", "Style"};
+    private static final String[] TABS_RU = {"Визуалы", "Утилиты", "Интерфейс", "Стиль / Темы"};
+    private static final String[] ICONS = {"eye", "tool", "layout", "sliders"};
     private static final int CARD = 0x14FFFFFF, HOVER = 0x22FFFFFF, LINE = 0x22FFFFFF;
 
     private static final Spring appear = new Spring(0), tabY = new Spring(0);
@@ -53,10 +50,6 @@ final class ClickGui {
     }
 
     static void scroll(float amount) {
-        if (tab == COSMETIC) {
-            if (Input.over(originX + RAIL, originY, WARDROBE, H)) sideScroll = Math.clamp(sideScroll - amount * 26, 0, sideLimit);
-            return;
-        }
         if (Input.over(originX + RAIL, originY, LIST, H)) listScroll = Math.clamp(listScroll - amount * 26, 0, listLimit);
         else if (Input.over(originX + RAIL + LIST, originY, SIDE, H)) sideScroll = Math.clamp(sideScroll - amount * 26, 0, sideLimit);
     }
@@ -90,12 +83,9 @@ final class ClickGui {
         c.alpha(a);
         c.glass(x, y, W, H, Config.data.glass / 100f, Config.from(), Config.to());
         c.rect(x + RAIL, y + 12, 1, H - 24, 0, LINE);
-        c.rect(x + RAIL + (tab == COSMETIC ? WARDROBE : LIST), y + 12, 1, H - 24, 0, LINE);
+        c.rect(x + RAIL + LIST, y + 12, 1, H - 24, 0, LINE);
         rail(c, x, y, a, dt);
-        if (tab == COSMETIC) {
-            wardrobe(c, x + RAIL, y);
-            CosmeticsPreview.draw(c, x + RAIL + WARDROBE + 10, y + 12, W - RAIL - WARDROBE - 22, H - 24, dt);
-        } else if (tab == STYLE) {
+        if (tab == STYLE) {
             listLimit = 0;
             presets(c, x + RAIL, y);
             styleRight(c, x + RAIL + LIST, y);
@@ -241,75 +231,6 @@ final class ClickGui {
         sideScroll = Math.min(sideScroll, sideLimit);
         scrollbar(c, x + SIDE - 6, top, view, sideScroll, sideLimit);
         if (total == 0) c.text(Text.t("Нет настроек", "No settings"), x + 12, top + 12, 10, false, Canvas.MUTED);
-    }
-
-    /** Cosmetics tab, left side: category chips, model cards, then colour, size and speed. */
-    private static void wardrobe(Canvas c, float x, float y) {
-        Module m = Modules.COSMETICS;
-        float w = WARDROBE - 24, sx = x + 12;
-        c.text(Text.t("Косметика", "Cosmetics"), sx, y + 23, 13, true, Canvas.TEXT);
-        float px = sx + w - 38;
-        if (m.enabled) c.gradient(px, y + 14, 38, 18, 9, Config.from(), Config.to());
-        else c.rect(px, y + 14, 38, 18, 9, CARD);
-        c.centered(m.enabled ? Text.t("ВКЛ", "ON") : Text.t("ВЫКЛ", "OFF"), px + 19, y + 23.5f, 9, true,
-                m.enabled ? Config.onAccent() : Canvas.MUTED);
-        if (Input.leftClick && Input.over(px, y + 14, 38, 18)) flip(m);
-
-        String[] names = {Text.t("Крылья", "Wings"), Text.t("Шапки", "Hats"), Text.t("Аксессуары", "Extras"), Text.t("Плащ", "Cape")};
-        float cw = (w - 12) / 4;
-        for (int i = 0; i < names.length; i++) {
-            float cx = sx + i * (cw + 4);
-            boolean over = Input.over(cx, y + 40, cw, 22);
-            if (i == group) c.gradient(cx, y + 40, cw, 22, 8, Config.from(), Config.to());
-            else c.rect(cx, y + 40, cw, 22, 8, over ? HOVER : CARD);
-            c.centered(fit(c, names[i], cw - 4, 9.2f), cx + cw / 2, y + 51.5f, 9.2f, true, i == group ? Config.onAccent() : Canvas.TEXT);
-            if (over && Input.leftClick && group != i) {
-                group = i;
-                sideScroll = 0;
-            }
-        }
-
-        float top = y + 70, view = H - 80;
-        boolean live = Input.y >= top && Input.y < top + view;
-        c.clip(x, top, WARDROBE, view);
-        float sy = top - sideScroll, start = sy;
-        // Cape cards are "off" plus every cape style
-        Setting s = m.get(group == 3 ? "capemode" : GROUPS[group]);
-        int count = s.ruModes.length + (group == 3 ? 1 : 0);
-        int active = group != 3 ? s.index() : m.get("cape").on() ? s.index() + 1 : 0;
-        float card = (w - 6) / 2;
-        for (int i = 0; i < count; i++) {
-            float cx = sx + i % 2 * (card + 6), cy = sy + i / 2 * 36;
-            String label = group != 3 ? Text.t(s.ruModes[i], s.enModes[i])
-                    : i == 0 ? Text.t("Выкл", "Off") : Text.t(s.ruModes[i - 1], s.enModes[i - 1]);
-            boolean over = live && Input.over(cx, cy, card, 30);
-            if (i == active) {
-                c.gradient(cx, cy, card, 30, 8, Config.from(), Config.to());
-                c.rect(cx + 1, cy + 1, card - 2, 28, 7, 0xE61A1C24);
-            } else c.rect(cx, cy, card, 30, 8, over ? HOVER : CARD);
-            c.centered(fit(c, label, card - 10, 10), cx + card / 2, cy + 15.5f, 10, true, i == active ? Config.accent() : Canvas.TEXT);
-            if (over && Input.leftClick) {
-                if (group != 3) s.value = i;
-                else {
-                    m.get("cape").value = i == 0 ? 0 : 1;
-                    if (i > 0) s.value = i - 1;
-                }
-                if (i > 0 && !m.enabled) flip(m);
-            }
-        }
-        sy += (count + 1) / 2 * 36 + 4;
-        c.rect(sx, sy, w, 1, 0, LINE);
-        sy += 8;
-        if (group == 1 && m.get("head").index() == 2) sy += setting(c, m.get("halomode"), sx, sy, w, live);
-        for (String id : new String[]{"color", "r", "g", "b", "size", "speed", "first"}) {
-            Setting option = m.get(id);
-            if (option.visible.getAsBoolean()) sy += setting(c, option, sx, sy, w, live);
-        }
-        float total = sy - start;
-        c.unclip();
-        sideLimit = Math.max(0, total - view);
-        sideScroll = Math.min(sideScroll, sideLimit);
-        scrollbar(c, x + WARDROBE - 6, top, view, sideScroll, sideLimit);
     }
 
     /** Draws one setting and returns its height. */
