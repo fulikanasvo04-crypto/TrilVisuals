@@ -13,7 +13,7 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import dev.tril.modules.Modules;
 import dev.tril.render.CosmeticsRenderer;
 import dev.tril.render.SkyDome;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -30,14 +30,14 @@ public class TrilVisuals implements ClientModInitializer {
     public void onInitializeClient() {
         Config.load();
         DiscordRPC.start();
-        LevelRenderEvents.COLLECT_SUBMITS.register(SkyDome::submit);
-        LevelRenderEvents.COLLECT_SUBMITS.register(CosmeticsRenderer::submit);
+        WorldRenderEvents.BEFORE_ENTITIES.register(SkyDome::submit);
+        WorldRenderEvents.BEFORE_ENTITIES.register(CosmeticsRenderer::submit);
         ClientTickEvents.END_CLIENT_TICK.register(Game::tick);
         ClientTickEvents.END_CLIENT_TICK.register(FtHelper::tick);
         ClientTickEvents.END_CLIENT_TICK.register(AucHelper::tick);
         ItemTooltipCallback.EVENT.register((stack, context, type, lines) -> AucHelper.tooltip(stack, lines));
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) ->
-                ScreenEvents.afterExtract(screen).register((current, graphics, mouseX, mouseY, progress) ->
+                ScreenEvents.afterRender(screen).register((current, graphics, mouseX, mouseY, progress) ->
                         AucHelper.highlight(current, graphics)));
         ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> {
             DiscordRPC.stop();
@@ -62,13 +62,13 @@ public class TrilVisuals implements ClientModInitializer {
                     FtHelper.hudPass(graphics);
                 });
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) ->
-                ScreenEvents.afterExtract(screen).register((current, graphics, mouseX, mouseY, progress) -> {
+                ScreenEvents.afterRender(screen).register((current, graphics, mouseX, mouseY, progress) -> {
                     ArmorHud.editorPass(graphics);
                     TargetItems.editorPass(graphics);
                 }));
         // hide the vanilla crosshair while ours is on
         HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, vanilla -> (graphics, delta) -> {
-            if (!Modules.CROSSHAIR.enabled) vanilla.extractRenderState(graphics, delta);
+            if (!Modules.CROSSHAIR.enabled) vanilla.render(graphics, delta);
         });
     }
 }

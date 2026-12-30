@@ -3,7 +3,7 @@ package dev.tril.ui;
 import dev.tril.modules.Modules;
 import dev.tril.render.Canvas;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -84,17 +84,17 @@ public final class TargetItems {
         fresh = false;
     }
 
-    public static void hudPass(GuiGraphicsExtractor graphics) {
+    public static void hudPass(GuiGraphics graphics) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.gui.screen() == null) extract(graphics, mc);
+        if (mc.screen == null) extract(graphics, mc);
     }
 
-    public static void editorPass(GuiGraphicsExtractor graphics) {
+    public static void editorPass(GuiGraphics graphics) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.gui.screen() instanceof ChatScreen || mc.gui.screen() instanceof ClickScreen) extract(graphics, mc);
+        if (mc.screen instanceof ChatScreen || mc.screen instanceof ClickScreen) extract(graphics, mc);
     }
 
-    private static void extract(GuiGraphicsExtractor graphics, Minecraft mc) {
+    private static void extract(GuiGraphics graphics, Minecraft mc) {
         if (!active || !Modules.TARGET_HUD.enabled || !Overlay.healthy() || mc.player == null || target == null) return;
         float toGui = Overlay.scale() / mc.getWindow().getGuiScale();
         sourceX = x;
@@ -109,7 +109,7 @@ public final class TargetItems {
             pose.translate((x + slotX(i) * k) * toGui, (y + top * k) * toGui);
             pose.scale(slotSize * k * toGui / 20f, slotSize * k * toGui / 20f);
             graphics.fill(0, 0, 20, 20, tileColor);
-            graphics.item(stack, 2, 2);
+            graphics.renderItem(stack, 2, 2);
             pose.popMatrix();
         }
         fresh = true;

@@ -11,7 +11,7 @@ final class AutoCommand {
     private static long lastSent;
 
     static void tick(Minecraft mc) {
-        if (!Modules.AUTO_COMMAND.enabled || mc.player == null || mc.player.connection == null || mc.gui.screen() != null) {
+        if (!Modules.AUTO_COMMAND.enabled || mc.player == null || mc.player.connection == null || mc.screen != null) {
             for (int i = 0; i < 3; i++) wasDown[i] = false;
             return;
         }

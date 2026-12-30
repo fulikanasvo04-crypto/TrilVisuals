@@ -141,10 +141,10 @@ final class MainMenu {
                 int idx = i;
                 Actions.later(() -> {
                     switch (idx) {
-                        case 0 -> mc.gui.setScreen(new SelectWorldScreen(mc.gui.screen()));
-                        case 1 -> mc.gui.setScreen(new JoinMultiplayerScreen(mc.gui.screen()));
-                        case 2 -> mc.gui.setScreen(new ClickScreen(mc.gui.screen()));
-                        case 3 -> mc.gui.setScreen(new OptionsScreen(mc.gui.screen(), mc.options, false));
+                        case 0 -> mc.setScreen(new SelectWorldScreen(mc.screen));
+                        case 1 -> mc.setScreen(new JoinMultiplayerScreen(mc.screen));
+                        case 2 -> mc.setScreen(new ClickScreen(mc.screen));
+                        case 3 -> mc.setScreen(new OptionsScreen(mc.screen, mc.options, false));
                         case 4 -> mc.stop();
                     }
                 });

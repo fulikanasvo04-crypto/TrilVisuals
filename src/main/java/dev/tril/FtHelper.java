@@ -10,7 +10,7 @@ import dev.tril.ui.Overlay;
 import dev.tril.ui.Text;
 import dev.tril.visuals.WorldDraw;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.FluidTags;
@@ -18,7 +18,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -111,7 +111,7 @@ public final class FtHelper {
         for (Kind kind : KINDS) {
             if (kind.bind == null) continue;
             boolean down = keyDown(mc, m.get(kind.bind).index());
-            if (down && !wasDown[kind.ordinal()] && m.enabled && mc.player != null && mc.gui.screen() == null)
+            if (down && !wasDown[kind.ordinal()] && m.enabled && mc.player != null && mc.screen == null)
                 requested = kind;
             wasDown[kind.ordinal()] = down;
         }
@@ -133,7 +133,7 @@ public final class FtHelper {
 
         var inventory = mc.player.getInventory();
         if (state == State.USE) {
-            if (mc.gui.screen() == null && inventory.getSelectedSlot() == slot && using.matches(inventory.getItem(slot))) {
+            if (mc.screen == null && inventory.getSelectedSlot() == slot && using.matches(inventory.getItem(slot))) {
                 mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND);
                 say(Text.t("Использована ", "Used ") + Text.t(using.ru, using.en));
             }
@@ -161,7 +161,7 @@ public final class FtHelper {
     }
 
     private static void start(Minecraft mc, Kind kind) {
-        if (mc.gui.screen() != null || mc.player.containerMenu != mc.player.inventoryMenu) return;
+        if (mc.screen != null || mc.player.containerMenu != mc.player.inventoryMenu) return;
         int found = find(mc, kind);
         if (found < 0) {
             say(Text.t("Нет предмета!", "No item!"));
@@ -189,8 +189,8 @@ public final class FtHelper {
     }
 
     private static void swap(Minecraft mc, int inventorySlot, int hotbarSlot) {
-        mc.gameMode.handleContainerInput(mc.player.inventoryMenu.containerId, inventorySlot, hotbarSlot,
-                ContainerInput.SWAP, mc.player);
+        mc.gameMode.handleClickType(mc.player.inventoryMenu.containerId, inventorySlot, hotbarSlot,
+                ClickType.SWAP, mc.player);
     }
 
     private static void say(String text) {
@@ -388,12 +388,12 @@ public final class FtHelper {
     public static boolean needsSnapshot() { return fresh; }
 
     /** Item icons are drawn by the GUI layer; the overlay copies them back on top of its card. */
-    public static void hudPass(GuiGraphicsExtractor graphics) {
+    public static void hudPass(GuiGraphics graphics) {
         Minecraft mc = Minecraft.getInstance();
         Module m = Modules.FT_HELPER;
         fresh = false;
         if (!m.enabled || !m.getBool("cooldowns", true) || !Overlay.healthy() || mc.player == null
-                || mc.gui.screen() != null) return;
+                || mc.screen != null) return;
         // overlay units -> GUI units
         float scale = Math.max(1, Math.min(mc.getWindow().getHeight() / 540f, mc.getWindow().getWidth() / 800f));
         float toGui = scale / mc.getWindow().getGuiScale();
@@ -405,7 +405,7 @@ public final class FtHelper {
             pose.translate(iconX[i] * toGui, iconY[i] * toGui);
             pose.scale(TILE * toGui / 20f, TILE * toGui / 20f);
             graphics.fill(0, 0, 20, 20, TILE_COLOR);
-            graphics.item(icons[i], 2, 2);
+            graphics.renderItem(icons[i], 2, 2);
             pose.popMatrix();
             fresh = true;
         }

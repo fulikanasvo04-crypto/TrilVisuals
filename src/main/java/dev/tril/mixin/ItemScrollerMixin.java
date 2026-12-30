@@ -4,7 +4,7 @@ import dev.tril.modules.Modules;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
 import org.lwjgl.glfw.GLFW;
 import org.spongepowered.asm.mixin.Final;
@@ -43,11 +43,11 @@ public abstract class ItemScrollerMixin<T extends AbstractContainerMenu> {
         }
         tril$lastScrollMs = now;
 
-        mc.gameMode.handleContainerInput(
+        mc.gameMode.handleClickType(
                 menu.containerId,
                 hoveredSlot.index,
                 0,
-                ContainerInput.QUICK_MOVE,
+                ClickType.QUICK_MOVE,
                 mc.player
         );
         cir.setReturnValue(true);

@@ -4,7 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.tril.config.Config;
 import dev.tril.modules.Modules;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.world.level.material.FogType;
@@ -103,7 +103,7 @@ public final class SkyDome {
         return palette()[0];
     }
 
-    public static void submit(LevelRenderContext ctx) {
+    public static void submit(WorldRenderContext ctx) {
         if (!active()) return;
         Minecraft mc = Minecraft.getInstance();
         var m = Modules.SKY_SHADERS;
@@ -122,7 +122,7 @@ public final class SkyDome {
         double speed = m.getFloat("speed", 1.0f);
         double time = (System.currentTimeMillis() % 10_000_000L) / 1000.0 * speed;
 
-        ctx.submitNodeCollector().submitCustomGeometry(ctx.poseStack(), RenderTypes.debugFilledBox(), (pose, vc) -> {
+        ctx.commandQueue().submitCustomGeometry(ctx.matrices(), RenderTypes.debugQuads(), (pose, vc) -> {
             // Compute each dome vertex colour once (instead of 4x per quad) using precomputed LUTs
             for (int i = 0; i <= RINGS; i++) {
                 double el = EL_LUT[i];
