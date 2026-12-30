@@ -3,7 +3,7 @@ package dev.tril.game;
 import dev.tril.modules.Modules;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
-import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -24,7 +24,7 @@ final class ChestFarm {
 
     static void tick(Minecraft mc) {
         if (!Modules.CHEST_FARM.enabled || mc.player == null || mc.gameMode == null) return;
-        if (!(mc.gui.screen() instanceof ContainerScreen screen)) return;
+        if (!(mc.screen instanceof ContainerScreen screen)) return;
 
         long now = System.currentTimeMillis();
         long delay = (long) Modules.CHEST_FARM.getFloat("delay", 70f);
@@ -44,7 +44,7 @@ final class ChestFarm {
             if (filters != null && !matches(st, filters)) continue;
             if (!hasRoom(mc, st)) continue;
 
-            mc.gameMode.handleContainerInput(menu.containerId, slot.index, 0, ContainerInput.QUICK_MOVE, mc.player);
+            mc.gameMode.handleClickType(menu.containerId, slot.index, 0, ClickType.QUICK_MOVE, mc.player);
             lastMove = now;
             return;
         }

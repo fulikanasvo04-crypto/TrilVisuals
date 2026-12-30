@@ -40,7 +40,7 @@ public final class Freelook {
             wasDown = false;
             return;
         }
-        boolean free = mc.gui.screen() == null;
+        boolean free = mc.screen == null;
         int bind = m.get("bind").index();
         boolean down = free && bind > 0 && Keys.down(mc, bind);
         int mode = m.getInt("mode", 0);

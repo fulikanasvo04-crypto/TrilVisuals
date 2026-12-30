@@ -1,10 +1,12 @@
 package dev.tril.mixin;
 
+import com.llamalad7.mixinextras.sugar.Local;
 import dev.tril.game.NoRender;
 import dev.tril.game.Optimizer;
 import dev.tril.render.SkyDome;
 import net.minecraft.client.renderer.fog.FogData;
 import net.minecraft.client.renderer.fog.FogRenderer;
+import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -12,10 +14,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(FogRenderer.class)
 public class FogRendererMixin {
-    @Inject(method = "setupFog", at = @At("RETURN"))
-    private void tril$skyFog(CallbackInfoReturnable<FogData> cir) {
-        FogData data = cir.getReturnValue();
-        if (data == null) return;
+    @Inject(method = "setupFog", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/fog/FogRenderer;updateBuffer(Ljava/nio/ByteBuffer;ILorg/joml/Vector4f;FFFFFF)V"), require = 0)
+    private void tril$skyFog(CallbackInfoReturnable<Vector4f> cir, @Local FogData data, @Local Vector4f color) {
 
         // Push world fog far away; sky and cloud distances stay vanilla
         if (Optimizer.on("fog") || NoRender.on("fog")) {
@@ -45,11 +46,11 @@ public class FogRendererMixin {
             float blend = dev.tril.modules.Modules.CUSTOM_WORLD.enabled
                     ? Math.clamp(0.45f + 0.55f * (dev.tril.modules.Modules.CUSTOM_WORLD.getFloat("fogDensity", 42f) / 100f), 0f, 1f)
                     : 1f;
-            data.color.set(
-                    data.color.x + (r - data.color.x) * blend,
-                    data.color.y + (g - data.color.y) * blend,
-                    data.color.z + (b - data.color.z) * blend,
-                    data.color.w);
+            color.set(
+                    color.x + (r - color.x) * blend,
+                    color.y + (g - color.y) * blend,
+                    color.z + (b - color.z) * blend,
+                    color.w);
         }
     }
 }

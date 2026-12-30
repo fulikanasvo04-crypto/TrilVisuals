@@ -29,7 +29,7 @@ public final class MiddleClickPearl {
     public static void poll(Minecraft mc) {
         int key = Modules.PEARL.get("bind").index();
         boolean down = Keys.down(mc, key);
-        if (down && !wasDown && Modules.PEARL.enabled && mc.player != null && mc.gui.screen() == null
+        if (down && !wasDown && Modules.PEARL.enabled && mc.player != null && mc.screen == null
                 && !(key == GLFW.GLFW_MOUSE_BUTTON_MIDDLE && friendClick(mc))) requested = true;
         wasDown = down;
     }
@@ -48,7 +48,7 @@ public final class MiddleClickPearl {
         if (state == State.IDLE || wait-- > 0) return;
         var inventory = mc.player.getInventory();
         if (state == State.THROW) {
-            if (mc.gui.screen() == null && inventory.getSelectedSlot() == slot && inventory.getItem(slot).is(Items.ENDER_PEARL)) {
+            if (mc.screen == null && inventory.getSelectedSlot() == slot && inventory.getItem(slot).is(Items.ENDER_PEARL)) {
                 mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND);
                 say(Text.t("Эндер-перл брошен", "Ender pearl thrown"));
             }
@@ -62,7 +62,7 @@ public final class MiddleClickPearl {
     }
 
     private static void start(Minecraft mc) {
-        if (mc.gui.screen() != null) return;
+        if (mc.screen != null) return;
         var inventory = mc.player.getInventory();
         for (int i = 0; i < 9; i++) {
             ItemStack stack = inventory.getItem(i);

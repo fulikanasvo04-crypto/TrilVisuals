@@ -40,7 +40,7 @@ public final class Overlay {
         long now = System.nanoTime();
         float dt = Math.min((now - last) / 1.0e9f, 0.05f);
         last = now;
-        var screen = mc.gui.screen();
+        var screen = mc.screen;
         boolean clickGui = screen instanceof ClickScreen, menu = screen instanceof MenuScreen;
         boolean fromMenu = clickGui && mc.player == null;
         if (!clickGui) ClickGui.close();

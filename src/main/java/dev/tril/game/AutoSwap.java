@@ -5,7 +5,7 @@ import dev.tril.ui.Hud;
 import dev.tril.ui.Text;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.protocol.game.ServerboundContainerClosePacket;
-import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -21,7 +21,7 @@ public final class AutoSwap {
 
     public static void poll(Minecraft mc) {
         boolean down = Keys.down(mc, Modules.AUTO_SWAP.get("bind").index());
-        if (down && !wasDown && Modules.AUTO_SWAP.enabled && mc.player != null && mc.gui.screen() == null) {
+        if (down && !wasDown && Modules.AUTO_SWAP.enabled && mc.player != null && mc.screen == null) {
             requested = true;
         }
         wasDown = down;
@@ -41,9 +41,9 @@ public final class AutoSwap {
         }
         if (step < 0 || wait-- > 0) return;
 
-        if (step == 0) click(mc, source, 0, ContainerInput.PICKUP);
-        else if (step == 1) click(mc, OFFHAND, 0, ContainerInput.PICKUP);
-        else click(mc, source, 0, ContainerInput.PICKUP);
+        if (step == 0) click(mc, source, 0, ClickType.PICKUP);
+        else if (step == 1) click(mc, OFFHAND, 0, ClickType.PICKUP);
+        else click(mc, source, 0, ClickType.PICKUP);
 
         if (++step == 3) {
             mc.player.connection.send(new ServerboundContainerClosePacket(mc.player.inventoryMenu.containerId));
@@ -57,7 +57,7 @@ public final class AutoSwap {
     }
 
     private static void start(Minecraft mc) {
-        if (mc.gui.screen() != null || !mc.player.inventoryMenu.getCarried().isEmpty()) return;
+        if (mc.screen != null || !mc.player.inventoryMenu.getCarried().isEmpty()) return;
         Item a = resolve(Modules.AUTO_SWAP.getInt("item1", 0));
         Item b = resolve(Modules.AUTO_SWAP.getInt("item2", 3));
         Item off = mc.player.getOffhandItem().getItem();
@@ -91,7 +91,7 @@ public final class AutoSwap {
         };
     }
 
-    private static void click(Minecraft mc, int slot, int button, ContainerInput input) {
-        mc.gameMode.handleContainerInput(mc.player.inventoryMenu.containerId, slot, button, input, mc.player);
+    private static void click(Minecraft mc, int slot, int button, ClickType input) {
+        mc.gameMode.handleClickType(mc.player.inventoryMenu.containerId, slot, button, input, mc.player);
     }
 }
