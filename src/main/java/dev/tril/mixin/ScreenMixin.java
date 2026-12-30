@@ -1,7 +1,7 @@
 package dev.tril.mixin;
 
 import dev.tril.game.BetterMc;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -16,8 +16,8 @@ public class ScreenMixin {
     @Shadow public int height;
     @Unique private boolean tril$pushed;
 
-    @Inject(method = "extractRenderState", at = @At("HEAD"), require = 0)
-    private void tril$pushScale(GuiGraphicsExtractor g, int mx, int my, float pt, CallbackInfo ci) {
+    @Inject(method = "renderWithTooltipAndSubtitles", at = @At("HEAD"), require = 0)
+    private void tril$pushScale(GuiGraphics g, int mx, int my, float pt, CallbackInfo ci) {
         tril$pushed = false;
         BetterMc.tickScreen(this);
         float s = BetterMc.screenScaleValue();
@@ -30,8 +30,8 @@ public class ScreenMixin {
         tril$pushed = true;
     }
 
-    @Inject(method = "extractRenderState", at = @At("RETURN"), require = 0)
-    private void tril$popScale(GuiGraphicsExtractor g, int mx, int my, float pt, CallbackInfo ci) {
+    @Inject(method = "renderWithTooltipAndSubtitles", at = @At("RETURN"), require = 0)
+    private void tril$popScale(GuiGraphics g, int mx, int my, float pt, CallbackInfo ci) {
         if (!tril$pushed) return;
         tril$pushed = false;
         g.pose().popMatrix();

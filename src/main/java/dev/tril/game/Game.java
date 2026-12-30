@@ -104,7 +104,7 @@ public final class Game {
         long now = System.nanoTime();
         float dt = Math.min((now - zoomTime) / 1.0e9f, 0.05f);
         zoomTime = now;
-        boolean zooming = Modules.ZOOM.enabled && mc.gui.screen() == null && down(mc, GLFW.GLFW_KEY_C);
+        boolean zooming = Modules.ZOOM.enabled && mc.screen == null && down(mc, GLFW.GLFW_KEY_C);
         zoom += ((zooming ? Modules.ZOOM.v() : 1) - zoom) * (1 - (float) Math.exp(-14 * dt));
         fov = base / zoom;
         return fov;
@@ -115,13 +115,13 @@ public final class Game {
         Optimizer.tick(mc);
         AutoRespawn.tick(mc);
         DeathCoords.tick(mc);
-        var screen = mc.gui.screen();
+        var screen = mc.screen;
         if (screen instanceof TitleScreen && Overlay.healthy()) {
             if (!accountRestored && !Config.data.account.isEmpty()) Accounts.use(Config.data.account);
             accountRestored = true;
-            mc.gui.setScreen(new MenuScreen());
+            mc.setScreen(new MenuScreen());
         } else if (screen instanceof MenuScreen && !Overlay.healthy()) {
-            mc.gui.setScreen(new TitleScreen());
+            mc.setScreen(new TitleScreen());
         }
         boolean shift = pressed(GLFW.GLFW_KEY_RIGHT_SHIFT, down(mc, GLFW.GLFW_KEY_RIGHT_SHIFT));
         if (mc.player == null || mc.level == null) {
@@ -137,8 +137,8 @@ public final class Game {
             attacked = null;
             return;
         }
-        if (shift && mc.gui.screen() == null) mc.gui.setScreen(new ClickScreen());
-        boolean free = mc.gui.screen() == null;
+        if (shift && mc.screen == null) mc.setScreen(new ClickScreen());
+        boolean free = mc.screen == null;
 
         AutoCommand.tick(mc);
         AutoSpec.tick(mc);

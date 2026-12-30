@@ -5,7 +5,7 @@ import dev.tril.modules.Modules;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
 import org.lwjgl.glfw.GLFW;
 
@@ -19,7 +19,7 @@ public final class ItemScroller {
         boolean held = GLFW.glfwGetMouseButton(window, GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS
                 && (GLFW.glfwGetKey(window, GLFW.GLFW_KEY_LEFT_SHIFT) == GLFW.GLFW_PRESS
                 || GLFW.glfwGetKey(window, GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS);
-        if (!held || !(mc.gui.screen() instanceof AbstractContainerScreen<?> screen)) {
+        if (!held || !(mc.screen instanceof AbstractContainerScreen<?> screen)) {
             lastSlot = -1;
             return;
         }
@@ -41,7 +41,7 @@ public final class ItemScroller {
         if (!Modules.ITEM_SCROLLER.enabled || mc.player == null || mc.gameMode == null || !slot.hasItem()
                 || !screen.getMenu().getCarried().isEmpty() || now - lastMove < Modules.ITEM_SCROLLER.get("delay").index()) return false;
         lastMove = now;
-        mc.gameMode.handleContainerInput(screen.getMenu().containerId, slot.index, 0, ContainerInput.QUICK_MOVE, mc.player);
+        mc.gameMode.handleClickType(screen.getMenu().containerId, slot.index, 0, ClickType.QUICK_MOVE, mc.player);
         return true;
     }
 }

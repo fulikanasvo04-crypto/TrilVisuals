@@ -9,7 +9,7 @@ import dev.tril.ui.Hud;
 import dev.tril.ui.Text;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.component.DataComponents;
@@ -148,7 +148,7 @@ public final class AucHelper {
         poll(mc);
         marks.clear();
         markedScreen = null;
-        Screen screen = mc.gui.screen();
+        Screen screen = mc.screen;
         if (!Modules.AUC_HELPER.enabled || mc.player == null || !auction(screen)) return;
 
         ChestMenu menu = (ChestMenu) ((AbstractContainerScreen<?>) screen).getMenu();
@@ -185,7 +185,7 @@ public final class AucHelper {
         markedScreen = screen;
     }
 
-    public static void highlight(Screen screen, GuiGraphicsExtractor g) {
+    public static void highlight(Screen screen, GuiGraphics g) {
         if (screen != markedScreen || !Modules.AUC_HELPER.getBool("highlight", true)) return;
         ContainerScreenAccessor accessor = (ContainerScreenAccessor) screen;
         for (var mark : marks.entrySet()) {
@@ -202,7 +202,7 @@ public final class AucHelper {
     public static void tooltip(ItemStack stack, List<Component> lines) {
         Minecraft mc = Minecraft.getInstance();
         if (!Modules.AUC_HELPER.enabled || !Modules.AUC_HELPER.getBool("tooltip", true)
-                || mc.gui == null || !auction(mc.gui.screen())) return;
+                || mc.gui == null || !auction(mc.screen)) return;
         Price price = lookup(key(stack));
         if (price == null) return;
         lines.add(Component.literal(Text.t("Мин. цена за 1 шт.: ", "Min price each: ") + money(price.min))
@@ -214,7 +214,7 @@ public final class AucHelper {
     public static void poll(Minecraft mc) {
         Module m = Modules.AUC_HELPER;
         boolean down = FtHelper.keyDown(mc, m.get("price").index());
-        if (down && !wasDown && m.enabled && mc.player != null && mc.gui.screen() == null) check(mc);
+        if (down && !wasDown && m.enabled && mc.player != null && mc.screen == null) check(mc);
         wasDown = down;
     }
 

@@ -4,7 +4,7 @@ import dev.tril.config.Config;
 import dev.tril.modules.Modules;
 import dev.tril.render.Canvas;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
@@ -29,15 +29,15 @@ public final class ArmorHud {
     private static boolean fresh;
 
     /** GUI pass while playing (no screen open). */
-    public static void hudPass(GuiGraphicsExtractor graphics) {
+    public static void hudPass(GuiGraphics graphics) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.gui.screen() == null) extract(graphics, mc, false);
+        if (mc.screen == null) extract(graphics, mc, false);
     }
 
     /** GUI pass on top of the HUD editors (chat and ClickGUI), so the screen background does not dim the items. */
-    public static void editorPass(GuiGraphicsExtractor graphics) {
+    public static void editorPass(GuiGraphics graphics) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.gui.screen() instanceof ChatScreen || mc.gui.screen() instanceof ClickScreen) extract(graphics, mc, true);
+        if (mc.screen instanceof ChatScreen || mc.screen instanceof ClickScreen) extract(graphics, mc, true);
     }
 
     static boolean needsSnapshot() { return fresh; }
@@ -56,7 +56,7 @@ public final class ArmorHud {
         return stacks;
     }
 
-    private static void extract(GuiGraphicsExtractor graphics, Minecraft mc, boolean preview) {
+    private static void extract(GuiGraphics graphics, Minecraft mc, boolean preview) {
         if (!Modules.ARMOR.enabled || !Overlay.healthy() || mc.player == null || k == 0) return;
         ItemStack[] stacks = stacks(mc, preview);
         float toGui = Overlay.scale() / mc.getWindow().getGuiScale(); // overlay units -> GUI units
@@ -71,7 +71,7 @@ public final class ArmorHud {
             pose.translate((x + slotX(i) * k) * toGui, (y + PAD * k) * toGui);
             pose.scale(SLOT * k * toGui / 20f, SLOT * k * toGui / 20f); // tile is 20 units, item 16
             graphics.fill(0, 0, 20, 20, TILE);
-            graphics.item(stacks[i], 2, 2);
+            graphics.renderItem(stacks[i], 2, 2);
             pose.popMatrix();
         }
         fresh = true;

@@ -12,7 +12,7 @@ final class AutoSpec {
     private AutoSpec() {}
 
     static void tick(Minecraft mc) {
-        if (!Modules.AUTO_SPEC.enabled || mc.player == null || mc.player.connection == null || mc.gui.screen() != null) {
+        if (!Modules.AUTO_SPEC.enabled || mc.player == null || mc.player.connection == null || mc.screen != null) {
             wasDown = false;
             return;
         }

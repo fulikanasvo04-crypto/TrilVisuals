@@ -19,7 +19,7 @@ public class ClickScreen extends UiScreen {
     public void onClose() {
         TextField.blur();
         Config.save();
-        if (parent != null) Minecraft.getInstance().gui.setScreen(parent);
+        if (parent != null) Minecraft.getInstance().setScreen(parent);
         else super.onClose();
     }
 

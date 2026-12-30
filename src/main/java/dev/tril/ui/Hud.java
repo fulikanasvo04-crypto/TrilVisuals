@@ -530,7 +530,7 @@ public final class Hud {
     private static void keycaps(Canvas c, Minecraft mc, float dt) {
         float[] p = ZERO_POS;
         for (int i = 0; i < 4; i++) {
-            boolean down = mc.gui.screen() == null && GLFW.glfwGetKey(mc.getWindow().handle(), KEY_CODES[i]) == GLFW.GLFW_PRESS;
+            boolean down = mc.screen == null && GLFW.glfwGetKey(mc.getWindow().handle(), KEY_CODES[i]) == GLFW.GLFW_PRESS;
             key(c, p[0] + KEY_AT[i][0], p[1] + KEY_AT[i][1], 32, KEY_LABELS[i], keys[i], down, dt, 12);
         }
         long cutoff = System.nanoTime() - 1_000_000_000L;
@@ -539,7 +539,7 @@ public final class Hud {
         for (int i = 0; i < 2; i++) {
             float x = p[0] + i * 52.5f;
             c.panel(x, p[1] + 72, 49.5f, 28);
-            boolean down = mc.gui.screen() == null && (i == 0 ? Input.left : Input.right);
+            boolean down = mc.screen == null && (i == 0 ? Input.left : Input.right);
             if (down) c.gradient(x, p[1] + 72, 49.5f, 28, 11, Config.from(), Config.to());
             c.centered((i == 0 ? leftClicks : rightClicks).size() + " cps", x + 24.75f, p[1] + 86.5f, 10, true, Canvas.TEXT);
         }

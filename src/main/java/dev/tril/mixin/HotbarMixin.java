@@ -11,9 +11,9 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 @Mixin(Gui.class)
 public class HotbarMixin {
     @ModifyArg(
-            method = "extractItemHotbar",
+            method = "renderItemHotbar",
             at = @At(value = "INVOKE",
-                    target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lcom/mojang/blaze3d/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIII)V",
+                    target = "Lnet/minecraft/client/gui/GuiGraphics;blitSprite(Lcom/mojang/blaze3d/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIII)V",
                     ordinal = 1),
             index = 2,
             require = 0

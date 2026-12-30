@@ -4,7 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.tril.config.Config;
 import dev.tril.modules.Modules;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
@@ -22,7 +22,7 @@ public final class CosmeticsRenderer {
     private static final ArrayDeque<Vec3> orbTrail = new ArrayDeque<>();
     private static Vec3 orbSmooth;
 
-    public static void submit(LevelRenderContext ctx) {
+    public static void submit(WorldRenderContext ctx) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
         var m = Modules.COSMETICS;
@@ -44,13 +44,13 @@ public final class CosmeticsRenderer {
         flapPhase += dt * (flying ? 9.0 : 2.0 + run * 6.0) * m.getFloat("speed", 100f) / 100f;
 
         float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
-        Vec3 cam = ctx.levelState().cameraRenderState.pos;
+        Vec3 cam = ctx.worldState().cameraRenderState.pos;
         boolean firstPerson = mc.options.getCameraType().isFirstPerson();
         float size = m.getFloat("size", 100f) / 100f;
         boolean showSelf = !(firstPerson && !m.getBool("first", false)) && !p.isInvisible() && !p.isSpectator() && !p.isSleeping();
 
-        PoseStack stack = ctx.poseStack();
-        ctx.submitNodeCollector().submitCustomGeometry(stack, RenderTypes.debugFilledBox(), (pose, vc) -> {
+        PoseStack stack = ctx.matrices();
+        ctx.commandQueue().submitCustomGeometry(stack, RenderTypes.debugQuads(), (pose, vc) -> {
             if (showSelf) {
                 Vec3 worldPos = p.getPosition(pt);
                 Vec3 rel = worldPos.subtract(cam);

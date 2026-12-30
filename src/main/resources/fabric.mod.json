@@ -6,5 +6,5 @@
   "environment": "client",
   "entrypoints": { "client": ["dev.tril.TrilVisuals"] },
   "mixins": ["trilvisuals.mixins.json"],
-  "depends": { "fabricloader": ">=0.19.3", "minecraft": "~26.2", "java": ">=25", "fabric-api": "*" }
+  "depends": { "fabricloader": ">=0.18.1", "minecraft": "1.21.11", "java": ">=21", "fabric-api": "*" }
 }

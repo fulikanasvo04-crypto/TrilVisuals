@@ -7,7 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.protocol.game.ServerboundContainerClosePacket;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -24,7 +24,7 @@ public final class ElytraSwap {
 
     public static void poll(Minecraft mc) {
         boolean down = Keys.down(mc, Modules.ELYTRA_SWAP.get("bind").index());
-        if (down && !wasDown && Modules.ELYTRA_SWAP.enabled && mc.player != null && mc.gui.screen() == null) requested = true;
+        if (down && !wasDown && Modules.ELYTRA_SWAP.enabled && mc.player != null && mc.screen == null) requested = true;
         wasDown = down;
     }
 
@@ -44,17 +44,17 @@ public final class ElytraSwap {
         if (step < 0 || wait-- > 0) return;
 
         if (source >= 36) { // hotbar: a single number-key swap
-            click(mc, CHEST, source - 36, ContainerInput.SWAP);
+            click(mc, CHEST, source - 36, ClickType.SWAP);
             finish(mc);
             return;
         }
-        click(mc, step == 1 ? CHEST : source, 0, ContainerInput.PICKUP);
+        click(mc, step == 1 ? CHEST : source, 0, ClickType.PICKUP);
         if (++step == 3) finish(mc);
         else wait = delayTicks() - 1;
     }
 
     private static void start(Minecraft mc) {
-        if (mc.gui.screen() != null || !mc.player.inventoryMenu.getCarried().isEmpty()) return;
+        if (mc.screen != null || !mc.player.inventoryMenu.getCarried().isEmpty()) return;
         toElytra = !mc.player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA);
         int found = -1, best = -1;
         for (int i = 0; i < 36; i++) {
@@ -75,8 +75,8 @@ public final class ElytraSwap {
         wait = 0;
     }
 
-    private static void click(Minecraft mc, int slot, int button, ContainerInput input) {
-        mc.gameMode.handleContainerInput(mc.player.inventoryMenu.containerId, slot, button, input, mc.player);
+    private static void click(Minecraft mc, int slot, int button, ClickType input) {
+        mc.gameMode.handleClickType(mc.player.inventoryMenu.containerId, slot, button, input, mc.player);
     }
 
     private static void finish(Minecraft mc) {

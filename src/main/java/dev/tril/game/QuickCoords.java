@@ -16,7 +16,7 @@ final class QuickCoords {
 
     static void tick(Minecraft mc) {
         var m = Modules.QUICK_COORDS;
-        if (!m.enabled || mc.player == null || mc.level == null || mc.gui.screen() != null) {
+        if (!m.enabled || mc.player == null || mc.level == null || mc.screen != null) {
             wasDown = false;
             return;
         }
@@ -42,7 +42,7 @@ final class QuickCoords {
                         "§b[TrilVisuals] §fКоординаты: §e" + plain + (m.getBool("copy", true) ? " §7(скопировано)" : ""),
                         "§b[TrilVisuals] §fCoords: §e" + plain + (m.getBool("copy", true) ? " §7(copied)" : "")
                 );
-                mc.gui.hud.getChat().addClientSystemMessage(Component.literal(msg));
+                mc.gui.getChat().addMessage(Component.literal(msg));
             }
             if (m.getBool("notify", true)) {
                 Hud.notify(Text.t("XYZ скопированы: ", "Copied XYZ: ") + x + " " + y + " " + z);
