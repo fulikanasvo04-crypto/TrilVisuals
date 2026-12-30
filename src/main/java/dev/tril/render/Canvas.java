@@ -816,6 +816,50 @@ public final class Canvas {
         }
     }
 
+    /** Flat or two-tone quad for software 3D; points are x0,y0..x3,y3. */
+    public void quad3d(float[] p, int c0, int c1, int c2, int c3) {
+        nvgSave(vg);
+        nvgShapeAntiAlias(vg, false);
+        nvgBeginPath(vg);
+        nvgMoveTo(vg, p[0], p[1]);
+        for (int i = 2; i < 8; i += 2) nvgLineTo(vg, p[i], p[i + 1]);
+        nvgClosePath(vg);
+        int from = mix(c0, c1), to = mix(c2, c3);
+        float sx = (p[0] + p[2]) / 2, sy = (p[1] + p[3]) / 2, ex = (p[4] + p[6]) / 2, ey = (p[5] + p[7]) / 2;
+        if (from != to && Math.abs(ex - sx) + Math.abs(ey - sy) > 0.5f) {
+            nvgFillPaint(vg, nvgLinearGradient(vg, sx, sy, ex, ey, color(from, colA), color(to, colB), paintA));
+        } else {
+            nvgFillColor(vg, color(mix(from, to), colA));
+        }
+        nvgFill(vg);
+        nvgRestore(vg);
+    }
+
+    private static int mix(int a, int b) {
+        return (((a >>> 1) & 0x7F7F7F7F) + ((b >>> 1) & 0x7F7F7F7F));
+    }
+
+    /**
+     * Maps a texel rectangle of a 64x64 skin onto a parallelogram:
+     * (x0,y0) = texture top-left, (x1,y1) = top-right, (x2,y2) = bottom-left.
+     */
+    public void skinFace(int image, int u, int v, int w, int h, float x0, float y0, float x1, float y1,
+                         float x2, float y2, float shade) {
+        float a = (x1 - x0) / w, b = (y1 - y0) / w, c = (x2 - x0) / h, d = (y2 - y0) / h;
+        if (Math.abs(a * d - b * c) < 0.01f) return;
+        nvgSave(vg);
+        nvgShapeAntiAlias(vg, false);
+        nvgTransform(vg, a, b, c, d, x0, y0);
+        NVGPaint paint = nvgImagePattern(vg, -u, -v, 64, 64, 0, image, 1, paintA);
+        paint.innerColor().r(shade).g(shade).b(shade);
+        paint.outerColor().r(shade).g(shade).b(shade);
+        nvgBeginPath(vg);
+        nvgRect(vg, 0, 0, w, h);
+        nvgFillPaint(vg, paint);
+        nvgFill(vg);
+        nvgRestore(vg);
+    }
+
     public void clip(float x, float y, float w, float h) { nvgScissor(vg, x, y, w, h); }
 
     public void unclip() { nvgResetScissor(vg); }
