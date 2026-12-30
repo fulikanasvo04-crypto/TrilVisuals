@@ -20,6 +20,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
@@ -32,6 +33,12 @@ public class TrilVisuals implements ClientModInitializer {
         LevelRenderEvents.COLLECT_SUBMITS.register(SkyDome::submit);
         LevelRenderEvents.COLLECT_SUBMITS.register(CosmeticsRenderer::submit);
         ClientTickEvents.END_CLIENT_TICK.register(Game::tick);
+        ClientTickEvents.END_CLIENT_TICK.register(FtHelper::tick);
+        ClientTickEvents.END_CLIENT_TICK.register(AucHelper::tick);
+        ItemTooltipCallback.EVENT.register((stack, context, type, lines) -> AucHelper.tooltip(stack, lines));
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) ->
+                ScreenEvents.afterExtract(screen).register((current, graphics, mouseX, mouseY, progress) ->
+                        AucHelper.highlight(current, graphics)));
         ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> {
             DiscordRPC.stop();
             Config.save();
@@ -52,6 +59,7 @@ public class TrilVisuals implements ClientModInitializer {
                 (graphics, delta) -> {
                     ArmorHud.hudPass(graphics);
                     TargetItems.hudPass(graphics);
+                    FtHelper.hudPass(graphics);
                 });
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) ->
                 ScreenEvents.afterExtract(screen).register((current, graphics, mouseX, mouseY, progress) -> {

@@ -1,13 +1,12 @@
 package dev.tril.ui;
 
+import dev.tril.AucHelper;
+import dev.tril.FtHelper;
 import dev.tril.config.Config;
 import dev.tril.game.ElytraSwap;
 import dev.tril.game.MiddleClickPearl;
 import dev.tril.game.ItemScroller;
 import dev.tril.render.Canvas;
-import dev.tril.visuals.DisorientationZone;
-import dev.tril.visuals.TrapZone;
-import dev.tril.visuals.Trajectories;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ChatScreen;
 import org.lwjgl.glfw.GLFW;
@@ -36,6 +35,8 @@ public final class Overlay {
         ElytraSwap.poll(mc);
         dev.tril.game.AutoSwap.poll(mc);
         MiddleClickPearl.poll(mc);
+        FtHelper.poll(mc);
+        AucHelper.poll(mc);
         long now = System.nanoTime();
         float dt = Math.min((now - last) / 1.0e9f, 0.05f);
         last = now;
@@ -56,7 +57,8 @@ public final class Overlay {
         Input.poll(window, (float) fw / ww, scale);
         try {
             if (canvas == null) canvas = Canvas.create();
-            if (hud && (ArmorHud.needsSnapshot() || TargetItems.needsSnapshot())) canvas.snapshotNextFrame();
+            if (hud && (ArmorHud.needsSnapshot() || TargetItems.needsSnapshot()
+                    || FtHelper.needsSnapshot())) canvas.snapshotNextFrame();
             // Run the single-pass blur only when at least one blurred screen or HUD card is active
             boolean needsBlur = menu || clickGui || (hud && Hud.needsBlur(screen != null));
             canvas.blurRounds = !needsBlur ? 0 : (clickGui && Config.data.blur ? 1 + Math.round(Config.data.blurStrength / 2) : 2);
@@ -64,9 +66,8 @@ public final class Overlay {
                 if (menu) MainMenu.draw(canvas, mc, dt);
                 if (clickGui) ClickGui.backdrop(canvas, dt); // under the HUD, so widgets stay sharp
                 if (hud) { // under the HUD widgets
-                    Trajectories.draw(canvas, mc);
-                    TrapZone.draw(canvas, mc, dt);
-                    DisorientationZone.draw(canvas, mc, dt);
+                    FtHelper.draw(canvas, mc, dt);
+                    AucHelper.draw(canvas);
                 }
                 if (hud) Hud.draw(canvas, mc, dt, screen != null, screen == null);
                 if (clickGui) ClickGui.draw(canvas, dt);

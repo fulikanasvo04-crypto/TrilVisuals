@@ -9,4 +9,10 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 public interface ContainerScreenAccessor {
     @Accessor("hoveredSlot")
     Slot tril$hoveredSlot();
+
+    @Accessor("leftPos")
+    int tril$leftPos();
+
+    @Accessor("topPos")
+    int tril$topPos();
 }

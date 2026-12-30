@@ -30,11 +30,6 @@ public final class Modules {
             .toggle("hurtcam", "Тряска камеры от урона", "Hurt camera", true)
             .toggle("falling", "Падающие блоки", "Falling blocks", true)
             .toggle("items", "Выброшенные предметы", "Dropped items", true);
-    public static final Module TRAJECTORIES = add("Visuals", "Trajectories", false, "Траектория эндер-перла и точка приземления", "Ender pearl path and landing point")
-            .slider("width", "Толщина линии", "Line width", 2f, 1f, 4f, 0.5f)
-            .toggle("flying", "Летящие перлы", "Airborne pearls", true);
-    public static final Module TRAP_ZONE = trapZone();
-    public static final Module DISORIENTATION_ZONE = disorientationZone();
     public static final Module LOW_HP = add("Visuals", "LowHP", true, "Красная виньетка при малом здоровье", "Red vignette on low health").slider("hp", "HP", "HP", 8, 2, 16, 1);
     public static final Module ZOOM = add("Visuals", "Zoom", true, "Плавное приближение на C", "Smooth zoom on C").slider("factor", "Кратность", "Factor", 4, 2, 8, 1);
     public static final Module FREELOOK = freelook();
@@ -115,6 +110,15 @@ public final class Modules {
             .toggle("send", "Отправлять в чат сервера", "Send to server chat", false)
             .toggle("notify", "Уведомления", "Notifications", true);
 
+    public static final Module FT_HELPER = ftHelper();
+    public static final Module AUC_HELPER = add("Utils", "AucHelper", false,
+            "Цены на аукционе: подсветка лотов и проверка предмета в руке",
+            "Auction prices: lot highlighting and held item check")
+            .toggle("highlight", "Подсветка лотов", "Highlight lots", true)
+            .toggle("tooltip", "Цены в подсказке", "Prices in tooltip", true)
+            .key("price", "Узнать цену в руке", "Check held price")
+            .toggle("search", "Авто-поиск /ah search", "Auto /ah search", false);
+
     public static final Module WATERMARK = hud("WaterMark", "Стеклянный логотип TrilVisuals, ник, FPS, пинг, время и IP", "TrilVisuals glass logo, name, FPS, ping, time and IP")
             .toggle("nick", "Ник", "Nickname", true)
             .toggle("fps", "FPS", "FPS", true)
@@ -162,6 +166,28 @@ public final class Modules {
     public static final Module INFO = hud("Info", "Координаты и скорость", "Coordinates and speed");
     public static final Module NOTIFY = hud("Notifications", "Уведомления о событиях", "Event notifications");
     public static final Module KEYCAPS = hud("KeyCaps", "Отображение нажатых клавиш", "Pressed keys overlay");
+
+    private static Module ftHelper() {
+        Module m = add("Utils", "FtHelper", false, "Бинды расходников, траектория перла, зоны предметов и кулдауны",
+                "Consumable binds, pearl path, item zones and cooldowns")
+                .key("dust", "Явная пыль", "Revealing dust")
+                .key("disorient", "Дезориентация", "Disorientation")
+                .key("trap", "Трапка", "Trap")
+                .key("plast", "Пласт", "Layer")
+                .slider("back", "Возврат слота, тики", "Slot return, ticks", 1, 1, 2, 1)
+                .toggle("notify", "Уведомления", "Notifications", true)
+                .toggle("trajectory", "Траектория перла", "Pearl trajectory", true)
+                .slider("width", "Толщина линии", "Line width", 2f, 1f, 4f, 0.5f)
+                .toggle("trapzone", "Зона трапки / пласта", "Trap / layer zone", true)
+                .mode("size", "Размер зоны", "Zone size", 0, new String[]{"3x3", "5x5"}, new String[]{"3x3", "5x5"})
+                .toggle("disozone", "Зона дезориентации", "Disorientation zone", true)
+                .slider("radius", "Радиус, блоки", "Radius, blocks", 10, 3, 15, 1)
+                .toggle("cooldowns", "Кулдауны", "Cooldowns", true);
+        m.get("width").visible = () -> m.get("trajectory").on();
+        m.get("size").visible = () -> m.get("trapzone").on();
+        m.get("radius").visible = () -> m.get("disozone").on();
+        return m;
+    }
 
     private static Module handShaders() {
         Module m = add("Visuals", "HandShaders", false, "Неоновый шейдер, контур и блики на руках от первого лица", "Neon shader, rim glow and sparkles for first-person hands")
@@ -611,30 +637,6 @@ public final class Modules {
                         new String[]{"Totem", "Shield", "Head/Orb", "Golden Apple"})
                 .slider("delay", "Задержка, мс", "Delay, ms", 50, 50, 250, 10)
                 .toggle("notify", "Уведомления", "Notifications", true);
-    }
-
-    private static Module trapZone() {
-        Module m = add("Visuals", "TrapZone", false, "Зона трапки или пласта с подсказкой, когда враг внутри", "Trap zone that lights up when an enemy is inside")
-                .mode("item", "Предмет", "Item", 0,
-                        new String[]{"Незеритовый скрап", "Голова", "По названию"},
-                        new String[]{"Netherite Scrap", "Head", "By name"})
-                .text("name", "Название предмета", "Item name", "трапка", 48)
-                .mode("size", "Размер", "Size", 0, new String[]{"3x3", "5x5"}, new String[]{"3x3", "5x5"})
-                .mode("center", "Центр", "Center", 0, new String[]{"Игрок", "Цель"}, new String[]{"Self", "Target"});
-        m.get("name").visible = () -> m.get("item").index() == 2;
-        return m;
-    }
-
-    private static Module disorientationZone() {
-        Module m = add("Visuals", "DisorientationZone", false, "Радиус дезориентации и враги внутри него", "Disorientation radius and enemies inside it")
-                .mode("item", "Предмет", "Item", 0,
-                        new String[]{"Око Эндера", "Фейерверк", "Пластинка", "По названию"},
-                        new String[]{"Eye of Ender", "Firework", "Music disc", "By name"})
-                .text("name", "Название предмета", "Item name", "дезориентация", 48)
-                .slider("radius", "Радиус, блоки", "Radius, blocks", 10, 3, 15, 0.5f)
-                .toggle("sphere", "Контур сферы", "Sphere outline", true);
-        m.get("name").visible = () -> m.get("item").index() == 3;
-        return m;
     }
 
     private static Module chestFarm() {

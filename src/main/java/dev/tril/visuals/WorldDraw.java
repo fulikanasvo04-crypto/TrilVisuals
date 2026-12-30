@@ -11,12 +11,12 @@ import net.minecraft.world.phys.Vec3;
 import java.util.List;
 
 /** World-to-screen projection with near plane clipping, shared by the PvP visuals. */
-final class WorldDraw {
+public final class WorldDraw {
     private static final double NEAR = 0.1;
     private static double ex, ey, ez, fx, fy, fz, rx, rz, ux, uy, uz;
     private static float focal, cx, cy, stretch;
 
-    static void update(Canvas c, Minecraft mc) {
+    public static void update(Canvas c, Minecraft mc) {
         Camera cam = mc.gameRenderer.mainCamera();
         Vec3 eye = cam.position();
         ex = eye.x; ey = eye.y; ez = eye.z;
@@ -49,14 +49,14 @@ final class WorldDraw {
     }
 
     /** Screen position of a point, or null when it is behind the camera. */
-    static float[] project(Vec3 p) {
+    public static float[] project(Vec3 p) {
         if (depth(p) < NEAR) return null;
         float[] out = new float[2];
         put(p, out, 0);
         return out;
     }
 
-    static void line(Canvas c, Vec3 a, Vec3 b, float width, int col, float alpha) {
+    public static void line(Canvas c, Vec3 a, Vec3 b, float width, int col, float alpha) {
         double da = depth(a), db = depth(b);
         if (da < NEAR && db < NEAR) return;
         if (da < NEAR) a = a.lerp(b, (NEAR - da) / (db - da));
@@ -68,7 +68,7 @@ final class WorldDraw {
     }
 
     /** Glowing polyline through points[from..to], split where it leaves the view. */
-    static void path(Canvas c, List<Vec3> points, int from, int to, float width, int col, float alpha) {
+    public static void path(Canvas c, List<Vec3> points, int from, int to, float width, int col, float alpha) {
         float[] run = new float[(to - from + 1) * 2];
         int n = 0;
         for (int i = from; i <= to; i++) {
@@ -89,7 +89,7 @@ final class WorldDraw {
     }
 
     /** Filled world quad, clipped against the near plane. */
-    static void quad(Canvas c, int col, Vec3... v) {
+    public static void quad(Canvas c, int col, Vec3... v) {
         float[] out = new float[16];
         int n = 0;
         for (int i = 0; i < v.length; i++) {
@@ -108,7 +108,7 @@ final class WorldDraw {
     }
 
     /** Circle of the given radius lying in the plane spanned by the unit vectors a and b. */
-    static void circle(Canvas c, Vec3 center, Vec3 a, Vec3 b, double radius, float width, int col, float alpha) {
+    public static void circle(Canvas c, Vec3 center, Vec3 a, Vec3 b, double radius, float width, int col, float alpha) {
         Vec3 last = null;
         for (int i = 0; i <= 64; i++) {
             double t = i * Math.PI * 2 / 64;
@@ -119,7 +119,7 @@ final class WorldDraw {
     }
 
     /** Small glass badge centred at cx with an accent border. */
-    static void badge(Canvas c, float cx, float y, String title, String sub, int accent) {
+    public static void badge(Canvas c, float cx, float y, String title, String sub, int accent) {
         float w = c.textWidth(title, 12, true);
         if (!sub.isEmpty()) w = Math.max(w, c.textWidth(sub, 9.5f, false));
         w += 30;
